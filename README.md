@@ -4,11 +4,17 @@
 
 ![Cat on Duty icon preview](docs/cat_app_icon_preview.png)
 
+![三态预览](docs/states_preview.png)
+
+![跑姿循环](docs/cat_run.gif)
+
 这是一个极简的 macOS 菜单栏常驻应用（Swift + C 桥接，无第三方依赖）。把仓库交给你的 AI agent，照着本说明即可直接编译、修改或适配成任意 AI 编程助手的工作灯。
 
 ---
 
 ## 三态语义表
+
+三种状态的实拍预览见下方动图和总览图。
 
 | 菜单栏画面 | 状态标识 | 含义 | 尺寸与动画说明 |
 |---|---|---|---|
