@@ -1,0 +1,6 @@
+.DS_Store
+build/
+releases/
+*.app
+.workbuddy/
+记忆/
