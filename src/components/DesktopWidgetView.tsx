@@ -57,16 +57,26 @@ interface WebView2Host {
   removeEventListener: (type: 'message', listener: (ev: { data: unknown }) => void) => void;
 }
 
+interface WebKitMessageHandler {
+  postMessage: (msg: unknown) => void;
+}
+
 declare global {
   interface Window {
     __CAT_ON_DUTY__?: CatOnDutyBridge;
     chrome?: {
       webview?: WebView2Host;
     };
+    webkit?: {
+      messageHandlers?: {
+        catOnDuty?: WebKitMessageHandler;
+      };
+    };
   }
 }
 
 function parseInitialParams(): {
+  isMenuBar: boolean;
   theme: MenuBarTheme;
   toy: ToyType;
   scale: WinWidgetScale;
@@ -74,24 +84,34 @@ function parseInitialParams(): {
   sleepAfterSec: SleepAfterSec;
 } {
   const sp = new URLSearchParams(window.location.search);
+  const isMenuBar = sp.get('menubar') === '1';
   const theme: MenuBarTheme = sp.get('theme') === 'light' ? 'light' : 'dark';
   const toy: ToyType = sp.get('toy') === 'fish' ? 'fish' : 'yarn';
   const rawScale = Number(sp.get('scale'));
-  const scale: WinWidgetScale = rawScale === 1 || rawScale === 2 ? rawScale : 1.5;
-  const glassBackdrop = sp.get('glass') !== '0';
+  const scale: WinWidgetScale = isMenuBar
+    ? 1
+    : rawScale === 1 || rawScale === 2
+      ? rawScale
+      : 1.5;
+  const glassBackdrop = isMenuBar ? false : sp.get('glass') !== '0';
   const rawSleep = Number(sp.get('sleepAfter'));
   const sleepAfterSec: SleepAfterSec =
     rawSleep === 15 || rawSleep === 60 || rawSleep === 180 || rawSleep === 300
       ? rawSleep
       : DEFAULT_SLEEP_AFTER_SEC;
-  return { theme, toy, scale, glassBackdrop, sleepAfterSec };
+  return { isMenuBar, theme, toy, scale, glassBackdrop, sleepAfterSec };
 }
 
 function postToHost(payload: Record<string, unknown>) {
   try {
     window.chrome?.webview?.postMessage(payload);
   } catch {
-    // Ignore when previewed in a regular browser tab
+    // Ignore when not inside Windows WebView2
+  }
+  try {
+    window.webkit?.messageHandlers?.catOnDuty?.postMessage(payload);
+  } catch {
+    // Ignore when not inside macOS WKWebView
   }
 }
 
@@ -373,10 +393,12 @@ export const DesktopWidgetView: React.FC = () => {
     };
   }, [pushSignal, setConfig, triggerStretch, theme, toy, scale, glassBackdrop, sleepAfterSec]);
 
-  const zoom = scale * 1.15;
+  const isMenuBar = initial.isMenuBar;
+  const effectiveGlass = isMenuBar ? false : glassBackdrop;
+  const zoom = isMenuBar ? 1 : scale * 1.15;
   const logicalW = widthForState(catState);
-  const padX = glassBackdrop ? 12 : 4;
-  const padY = glassBackdrop ? 8 : 4;
+  const padX = isMenuBar ? 2 : effectiveGlass ? 12 : 4;
+  const padY = isMenuBar ? 0 : effectiveGlass ? 8 : 4;
   const totalW = Math.ceil(logicalW * zoom + padX * 2);
   const totalH = Math.ceil(BAR_H * zoom + padY * 2);
 
@@ -394,7 +416,7 @@ export const DesktopWidgetView: React.FC = () => {
   return (
     <div
       onPointerDown={(e) => {
-        if (e.button === 0) {
+        if (!isMenuBar && e.button === 0) {
           postToHost({ type: 'dragStart' });
         }
       }}
@@ -406,15 +428,19 @@ export const DesktopWidgetView: React.FC = () => {
           clientY: Math.round(e.clientY),
         });
       }}
-      className="flex h-screen w-screen items-center justify-center overflow-hidden bg-transparent select-none cursor-grab active:cursor-grabbing"
+      className={`flex h-screen w-screen items-center justify-center overflow-hidden bg-transparent select-none ${
+        isMenuBar ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
+      }`}
     >
       <div
         className={`inline-flex items-center justify-center transition-colors ${
-          glassBackdrop
+          effectiveGlass
             ? isDark
               ? 'rounded-2xl border border-white/15 bg-[#202227]/84 px-3 py-2 shadow-xl shadow-black/45 backdrop-blur-xl'
               : 'rounded-2xl border border-slate-900/12 bg-white/88 px-3 py-2 shadow-lg shadow-slate-900/15 backdrop-blur-xl'
-            : 'p-1'
+            : isMenuBar
+              ? 'px-0.5'
+              : 'p-1'
         }`}
       >
         <CatLampCanvas

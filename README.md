@@ -71,7 +71,18 @@ https://catonduty.local/index.html?widget=1&scale=1.5&theme=dark&toy=yarn&glass=
 - `{ "type": "dragStart" }`：左键按下挂件，宿主可直接调用 Win32 `ReleaseCapture` + `WM_NCLBUTTONDOWN(HTCAPTION)` 实现丝滑拖窗与边缘吸附。
 - `{ "type": "contextMenu", "clientX": 42, "clientY": 18 }`：右键点击挂件，宿主弹出 Win11 原生托盘/右键菜单。
 
-## 4. 本地开发预览
+## 4. macOS 菜单栏原生外壳 (`macos/CatOnDuty.Mac/`)
+
+macOS 版与 Windows 端共享同一份 `dist/` 渲染与状态机内核，但尊重 macOS 习惯：**小猫直接住在顶部菜单栏（`NSStatusItem` + 透明 `WKWebView`），无 Dock 图标（`LSUIElement = true`），不弹桌面悬浮窗**，并随菜单栏深浅色自动切换纯白/墨黑小猫与动态宽度（`60pt` 奔跑 / `42pt` 蹲坐与趴睡）。
+
+```bash
+bash macos/build_mac.sh
+open "macos/build/Cat on Duty.app"
+```
+
+详细说明见 `macos/README.md`。
+
+## 5. 本地开发预览
 
 ```bash
 npm install
