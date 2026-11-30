@@ -4,3 +4,19 @@ releases/
 *.app
 .workbuddy/
 记忆/
+
+# Node
+node_modules/
+dist/
+.vite/
+
+# Windows 构建中间产物
+windows/**/bin/
+windows/**/obj/
+windows/out/
+*.pdb
+*.user
+
+# 本地打包临时
+_tmp/
+*.zip.tmp

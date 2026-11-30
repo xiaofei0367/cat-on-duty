@@ -1,0 +1,895 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
+using System.Windows.Media.Imaging;
+using Microsoft.Web.WebView2.Core;
+using DrawingColor = System.Drawing.Color;
+using WinForms = System.Windows.Forms;
+
+namespace CatOnDuty.Win;
+
+public partial class MainWindow : Window
+{
+    private const double SnapThresholdDip = 20.0;
+    private const string VirtualHostName = "catonduty.local";
+
+    private readonly AppConfig _config;
+    private readonly SignalMonitor _signalMonitor;
+    private readonly string _distPath;
+
+    private CancellationTokenSource? _probeCts;
+    private TrayIconManager? _trayIcon;
+    private ContextMenu? _contextMenu;
+    private HwndSource? _hwndSource;
+
+    private bool _frontendReady;
+    private bool _initialSignalPushed;
+    private bool _isExiting;
+
+    // Context menu checkable items
+    private MenuItem? _toyYarnItem;
+    private MenuItem? _toyFishItem;
+    private MenuItem? _scale1Item;
+    private MenuItem? _scale15Item;
+    private MenuItem? _scale2Item;
+    private MenuItem? _glassToggleItem;
+    private MenuItem? _themeDarkItem;
+    private MenuItem? _themeLightItem;
+    private MenuItem? _sleep15Item;
+    private MenuItem? _sleep60Item;
+    private MenuItem? _sleep180Item;
+    private MenuItem? _sleep300Item;
+    private MenuItem? _autoStartItem;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+
+        _config = AppConfig.Load();
+        _signalMonitor = new SignalMonitor();
+        _distPath = ResolveDistPath();
+
+        WebView.DefaultBackgroundColor = DrawingColor.Transparent;
+
+        ApplyWindowIcon();
+        BuildContextMenu();
+        SourceInitialized += MainWindow_SourceInitialized;
+    }
+
+    /// <summary>
+    /// 运行中窗口的图标（任务栏按钮 / Alt+Tab 缩略图）。
+    /// 必须挑最大的那一帧，BitmapFrame.Create 默认取 16x16，放大后会糊。
+    /// </summary>
+    private void ApplyWindowIcon()
+    {
+        try
+        {
+            var res = Application.GetResourceStream(new Uri("Assets/cat-on-duty.ico", UriKind.Relative));
+            if (res?.Stream is null)
+            {
+                CrashLogger.LogRuntime("Window icon skipped: Assets/cat-on-duty.ico not found in resources.");
+                return;
+            }
+
+            using var stream = res.Stream;
+            var decoder = BitmapDecoder.Create(
+                stream,
+                BitmapCreateOptions.PreservePixelFormat,
+                BitmapCacheOption.OnLoad);
+
+            var best = decoder.Frames
+                .OrderByDescending(f => (long)f.PixelWidth * f.PixelHeight)
+                .FirstOrDefault();
+
+            if (best is null)
+            {
+                CrashLogger.LogRuntime("Window icon skipped: ico has no decodable frame.");
+                return;
+            }
+
+            Icon = best;
+            CrashLogger.LogRuntime($"Window icon applied: {best.PixelWidth}x{best.PixelHeight} ({decoder.Frames.Count} frames).");
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.LogException("ApplyWindowIcon", ex);
+        }
+    }
+
+    private void MainWindow_SourceInitialized(object? sender, EventArgs e)
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        _hwndSource = HwndSource.FromHwnd(handle);
+        if (_hwndSource?.CompositionTarget != null)
+        {
+            _hwndSource.CompositionTarget.BackgroundColor = System.Windows.Media.Colors.Transparent;
+        }
+        _hwndSource?.AddHook(WndProc);
+
+        try
+        {
+            var margins = new NativeMethods.MARGINS { Left = -1, Right = -1, Top = -1, Bottom = -1 };
+            NativeMethods.DwmExtendFrameIntoClientArea(handle, ref margins);
+
+            uint borderNone = NativeMethods.DWMWA_COLOR_NONE;
+            NativeMethods.DwmSetWindowAttribute(handle, NativeMethods.DWMWA_BORDER_COLOR, ref borderNone, sizeof(uint));
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.LogRuntime($"DWM transparency setup warning: {ex.Message}");
+        }
+
+        RestoreOrPlaceDefaultPosition();
+    }
+
+    private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+    {
+        CrashLogger.LogRuntime($"MainWindow_Loaded. DistPath={_distPath} Pos=({Left},{Top}) Size=({Width}x{Height})");
+        InitializeTrayIcon();
+        await InitializeWebViewAsync();
+    }
+
+    private async Task InitializeWebViewAsync()
+    {
+        string stage = "CheckDistPath";
+        try
+        {
+            if (!Directory.Exists(_distPath) || !File.Exists(Path.Combine(_distPath, "index.html")))
+            {
+                var msg = $"WebView2 stage [{stage}] failed: dist/index.html not found at {_distPath}";
+                CrashLogger.LogMessage("WebView2.InitFailed", msg);
+                ShowFallbackUi("Cat on Duty (missing dist)");
+                return;
+            }
+
+            stage = "PrepareUserDataFolder";
+            var userDataFolder = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "CatOnDuty",
+                "WebView2");
+            Directory.CreateDirectory(userDataFolder);
+
+            WebView.DefaultBackgroundColor = DrawingColor.Transparent;
+            WebView.CoreWebView2InitializationCompleted += WebView_CoreWebView2InitializationCompleted;
+
+            stage = "CoreWebView2Environment.CreateAsync";
+            var env = await CoreWebView2Environment.CreateAsync(
+                browserExecutableFolder: null,
+                userDataFolder: userDataFolder);
+
+            stage = "EnsureCoreWebView2Async";
+            await WebView.EnsureCoreWebView2Async(env);
+            WebView.DefaultBackgroundColor = DrawingColor.Transparent;
+
+            stage = "ConfigureCoreWebView2Settings";
+            var core = WebView.CoreWebView2;
+            if (core == null)
+            {
+                throw new InvalidOperationException("WebView.CoreWebView2 is null after EnsureCoreWebView2Async.");
+            }
+
+            core.Settings.AreDefaultContextMenusEnabled = false;
+            core.Settings.IsStatusBarEnabled = false;
+            core.Settings.IsZoomControlEnabled = false;
+            core.Settings.IsPinchZoomEnabled = false;
+            core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+#if DEBUG
+            core.Settings.AreDevToolsEnabled = true;
+#else
+            core.Settings.AreDevToolsEnabled = false;
+#endif
+
+            stage = "SetVirtualHostNameToFolderMapping";
+            core.SetVirtualHostNameToFolderMapping(
+                VirtualHostName,
+                _distPath,
+                CoreWebView2HostResourceAccessKind.Allow);
+
+            core.WebMessageReceived += CoreWebView2_WebMessageReceived;
+            core.NavigationCompleted += CoreWebView2_NavigationCompleted;
+            core.ProcessFailed += CoreWebView2_ProcessFailed;
+
+            stage = "Navigate";
+            var url = _config.BuildWidgetUrl();
+            CrashLogger.LogRuntime($"WebView2 initialized cleanly. Navigating to: {url}");
+            core.Navigate(url);
+
+            StartSignalPollingLoop();
+        }
+        catch (Exception ex)
+        {
+            // Degrade gracefully: keep window visible & alive, never terminate the process on WebView2 failure.
+            CrashLogger.LogException($"WebView2.{stage}", ex, $"Stage={stage} HResult=0x{ex.HResult:X8}");
+            ShowFallbackUi($"Cat on Duty (0x{ex.HResult:X8})");
+        }
+    }
+
+    private void WebView_CoreWebView2InitializationCompleted(object? sender, CoreWebView2InitializationCompletedEventArgs e)
+    {
+        if (!e.IsSuccess)
+        {
+            CrashLogger.LogException(
+                "WebView2.CoreWebView2InitializationCompleted",
+                e.InitializationException,
+                $"IsSuccess=false HResult=0x{(e.InitializationException?.HResult ?? 0):X8}");
+            ShowFallbackUi("Cat on Duty (WV2 init err)");
+        }
+        else
+        {
+            CrashLogger.LogRuntime("CoreWebView2InitializationCompleted: IsSuccess=True");
+        }
+    }
+
+    private void CoreWebView2_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+    {
+        if (!e.IsSuccess)
+        {
+            CrashLogger.LogMessage(
+                "WebView2.NavigationFailed",
+                $"Stage=NavigationCompleted IsSuccess=False WebErrorStatus={e.WebErrorStatus} HttpStatusCode={e.HttpStatusCode}");
+            ShowFallbackUi($"Cat on Duty ({e.WebErrorStatus})");
+        }
+        else
+        {
+            CrashLogger.LogRuntime($"NavigationCompleted: IsSuccess=True HttpStatusCode={e.HttpStatusCode}");
+        }
+    }
+
+    private void CoreWebView2_ProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs e)
+    {
+        CrashLogger.LogMessage(
+            "WebView2.ProcessFailed",
+            $"Stage=ProcessFailed Kind={e.ProcessFailedKind} Reason={e.Reason} ExitCode={e.ExitCode}");
+        ShowFallbackUi("Cat on Duty (WV2 crashed)");
+    }
+
+    private void ShowFallbackUi(string text)
+    {
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (_isExiting)
+            {
+                return;
+            }
+
+            FallbackText.Text = text;
+            FallbackBorder.Visibility = Visibility.Visible;
+            WebView.Visibility = Visibility.Collapsed;
+            if (!IsVisible)
+            {
+                Show();
+            }
+        });
+    }
+
+    private void FallbackBorder_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        HandleDragStartMessage();
+    }
+
+    private void InitializeTrayIcon()
+    {
+        try
+        {
+            bool autoStart = AutoStartManager.IsEnabled();
+            _trayIcon = new TrayIconManager(_distPath, autoStart);
+            _trayIcon.ToggleVisibilityRequested += () => Dispatcher.Invoke(ToggleWindowVisibility);
+            _trayIcon.ResetPositionRequested += () => Dispatcher.Invoke(ResetPositionToBottomRight);
+            _trayIcon.AutoStartToggled += enabled => Dispatcher.Invoke(() => ApplyAutoStart(enabled));
+            _trayIcon.ExitRequested += () => Dispatcher.Invoke(ExitApplication);
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.LogException("InitializeTrayIcon", ex);
+        }
+    }
+
+    private void StartSignalPollingLoop()
+    {
+        _probeCts?.Cancel();
+        _probeCts = new CancellationTokenSource();
+        var ct = _probeCts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(400));
+            try
+            {
+                while (await timer.WaitForNextTickAsync(ct))
+                {
+                    if (!_frontendReady)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        var probe = _signalMonitor.ProbeOnce();
+                        var json = SignalMonitor.ToSignalMessageJson(probe);
+                        PostJsonToFrontend(json);
+                    }
+                    catch (Exception ex)
+                    {
+                        CrashLogger.LogException("SignalPollingLoop.Tick", ex);
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Expected on shutdown.
+            }
+            catch (Exception ex)
+            {
+                CrashLogger.LogException("SignalPollingLoop.Fatal", ex);
+            }
+        }, ct);
+    }
+
+    private void PushSignalImmediately()
+    {
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var probe = _signalMonitor.ProbeOnce();
+                var json = SignalMonitor.ToSignalMessageJson(probe);
+                PostJsonToFrontend(json);
+            }
+            catch (Exception ex)
+            {
+                CrashLogger.LogException("PushSignalImmediately", ex);
+            }
+        });
+    }
+
+    private void PostJsonToFrontend(string json)
+    {
+        if (_isExiting)
+        {
+            return;
+        }
+
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            try
+            {
+                if (!_isExiting && WebView.CoreWebView2 != null)
+                {
+                    WebView.CoreWebView2.PostWebMessageAsJson(json);
+                }
+            }
+            catch
+            {
+                // Ignore if WebView2 is closing.
+            }
+        });
+    }
+
+    private void CoreWebView2_WebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        try
+        {
+            var rawJson = e.WebMessageAsJson;
+            if (string.IsNullOrWhiteSpace(rawJson))
+            {
+                return;
+            }
+
+            using var doc = JsonDocument.Parse(rawJson);
+            var root = doc.RootElement;
+            if (root.ValueKind == JsonValueKind.String)
+            {
+                var inner = root.GetString();
+                if (string.IsNullOrWhiteSpace(inner))
+                {
+                    return;
+                }
+                using var innerDoc = JsonDocument.Parse(inner);
+                HandleFrontendMessage(innerDoc.RootElement);
+                return;
+            }
+
+            if (root.ValueKind == JsonValueKind.Object)
+            {
+                HandleFrontendMessage(root);
+            }
+        }
+        catch (Exception ex)
+        {
+            Trace.WriteLine($"[CatOnDuty] WebMessage parse error: {ex.Message}");
+        }
+    }
+
+    private void HandleFrontendMessage(JsonElement root)
+    {
+        if (!root.TryGetProperty("type", out var typeProp) || typeProp.ValueKind != JsonValueKind.String)
+        {
+            return;
+        }
+
+        var msgType = typeProp.GetString();
+        switch (msgType)
+        {
+            case "ready":
+                HandleReadyMessage(root);
+                break;
+
+            case "state":
+                HandleStateMessage(root);
+                break;
+
+            case "dragStart":
+                HandleDragStartMessage();
+                break;
+
+            case "contextMenu":
+                HandleContextMenuMessage(root);
+                break;
+        }
+    }
+
+    private void HandleReadyMessage(JsonElement root)
+    {
+        var version = root.TryGetProperty("version", out var vProp) && vProp.ValueKind == JsonValueKind.String
+            ? vProp.GetString()
+            : "unknown";
+        Trace.WriteLine($"[CatOnDuty] Frontend ready (version={version})");
+        CrashLogger.LogRuntime($"Frontend ready received (version={version})");
+
+        // Must be strictly idempotent and NEVER push "config" back on "ready" (avoids config-ready loop).
+        _frontendReady = true;
+        if (!_initialSignalPushed)
+        {
+            _initialSignalPushed = true;
+            PushSignalImmediately();
+        }
+    }
+
+    private void HandleStateMessage(JsonElement root)
+    {
+        if (!root.TryGetProperty("width", out var wProp) || !root.TryGetProperty("height", out var hProp))
+        {
+            return;
+        }
+
+        if (wProp.ValueKind != JsonValueKind.Number || hProp.ValueKind != JsonValueKind.Number)
+        {
+            return;
+        }
+
+        double targetW = Math.Max(64.0, wProp.GetDouble() + 8.0);
+        double targetH = Math.Max(56.0, hProp.GetDouble() + 8.0);
+
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (_isExiting)
+            {
+                return;
+            }
+
+            var workArea = GetCurrentScreenWorkAreaDip();
+            bool anchoredRight = Math.Abs((Left + Width) - workArea.Right) <= 2.5;
+            bool anchoredBottom = Math.Abs((Top + Height) - workArea.Bottom) <= 2.5;
+
+            if (Math.Abs(Width - targetW) > 0.5)
+            {
+                Width = targetW;
+            }
+
+            if (Math.Abs(Height - targetH) > 0.5)
+            {
+                Height = targetH;
+            }
+
+            if (anchoredRight)
+            {
+                Left = workArea.Right - Width;
+            }
+            if (anchoredBottom)
+            {
+                Top = workArea.Bottom - Height;
+            }
+
+            ClampInsideWorkArea(workArea);
+        });
+    }
+
+    private void HandleDragStartMessage()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
+        NativeMethods.ReleaseCapture();
+        NativeMethods.SendMessage(hwnd, NativeMethods.WM_NCLBUTTONDOWN, (IntPtr)NativeMethods.HTCAPTION, IntPtr.Zero);
+    }
+
+    private void HandleContextMenuMessage(JsonElement root)
+    {
+        double clientX = 0;
+        double clientY = 0;
+
+        if (root.TryGetProperty("clientX", out var xProp) && xProp.ValueKind == JsonValueKind.Number)
+        {
+            clientX = xProp.GetDouble();
+        }
+
+        if (root.TryGetProperty("clientY", out var yProp) && yProp.ValueKind == JsonValueKind.Number)
+        {
+            clientY = yProp.GetDouble();
+        }
+
+        if (_contextMenu == null)
+        {
+            return;
+        }
+
+        SyncMenuChecks();
+        Activate();
+
+        _contextMenu.PlacementTarget = this;
+        _contextMenu.Placement = PlacementMode.Relative;
+        _contextMenu.HorizontalOffset = clientX;
+        _contextMenu.VerticalOffset = clientY;
+        _contextMenu.IsOpen = true;
+    }
+
+    private void BuildContextMenu()
+    {
+        var menu = new ContextMenu();
+
+        // 玩具
+        var toyMenu = new MenuItem { Header = "切换玩具" };
+        _toyYarnItem = new MenuItem { Header = "毛线球", IsCheckable = true };
+        _toyYarnItem.Click += (_, _) => UpdateConfig(c => c.Toy = "yarn");
+        _toyFishItem = new MenuItem { Header = "小鱼干", IsCheckable = true };
+        _toyFishItem.Click += (_, _) => UpdateConfig(c => c.Toy = "fish");
+        toyMenu.Items.Add(_toyYarnItem);
+        toyMenu.Items.Add(_toyFishItem);
+        menu.Items.Add(toyMenu);
+
+        // 倍率
+        var scaleMenu = new MenuItem { Header = "缩放倍率" };
+        _scale1Item = new MenuItem { Header = "1x", IsCheckable = true };
+        _scale1Item.Click += (_, _) => UpdateConfig(c => c.Scale = 1.0);
+        _scale15Item = new MenuItem { Header = "1.5x", IsCheckable = true };
+        _scale15Item.Click += (_, _) => UpdateConfig(c => c.Scale = 1.5);
+        _scale2Item = new MenuItem { Header = "2x", IsCheckable = true };
+        _scale2Item.Click += (_, _) => UpdateConfig(c => c.Scale = 2.0);
+        scaleMenu.Items.Add(_scale1Item);
+        scaleMenu.Items.Add(_scale15Item);
+        scaleMenu.Items.Add(_scale2Item);
+        menu.Items.Add(scaleMenu);
+
+        // 毛玻璃 / 纯透明
+        _glassToggleItem = new MenuItem { Header = "毛玻璃卡片背景", IsCheckable = true };
+        _glassToggleItem.Click += (_, _) => UpdateConfig(c => c.GlassBackdrop = !c.GlassBackdrop);
+        menu.Items.Add(_glassToggleItem);
+
+        // 深浅主题
+        var themeMenu = new MenuItem { Header = "外观主题" };
+        _themeDarkItem = new MenuItem { Header = "深色主题", IsCheckable = true };
+        _themeDarkItem.Click += (_, _) => UpdateConfig(c => c.Theme = "dark");
+        _themeLightItem = new MenuItem { Header = "浅色主题", IsCheckable = true };
+        _themeLightItem.Click += (_, _) => UpdateConfig(c => c.Theme = "light");
+        themeMenu.Items.Add(_themeDarkItem);
+        themeMenu.Items.Add(_themeLightItem);
+        menu.Items.Add(themeMenu);
+
+        // 久闲入睡
+        var sleepMenu = new MenuItem { Header = "久闲入睡" };
+        _sleep15Item = new MenuItem { Header = "15 秒", IsCheckable = true };
+        _sleep15Item.Click += (_, _) => UpdateConfig(c => c.SleepAfterSec = 15);
+        _sleep60Item = new MenuItem { Header = "60 秒", IsCheckable = true };
+        _sleep60Item.Click += (_, _) => UpdateConfig(c => c.SleepAfterSec = 60);
+        _sleep180Item = new MenuItem { Header = "180 秒", IsCheckable = true };
+        _sleep180Item.Click += (_, _) => UpdateConfig(c => c.SleepAfterSec = 180);
+        _sleep300Item = new MenuItem { Header = "300 秒", IsCheckable = true };
+        _sleep300Item.Click += (_, _) => UpdateConfig(c => c.SleepAfterSec = 300);
+        sleepMenu.Items.Add(_sleep15Item);
+        sleepMenu.Items.Add(_sleep60Item);
+        sleepMenu.Items.Add(_sleep180Item);
+        sleepMenu.Items.Add(_sleep300Item);
+        menu.Items.Add(sleepMenu);
+
+        menu.Items.Add(new Separator());
+
+        // 开机自启
+        _autoStartItem = new MenuItem { Header = "开机自启", IsCheckable = true };
+        _autoStartItem.Click += (_, _) => ApplyAutoStart(!AutoStartManager.IsEnabled());
+        menu.Items.Add(_autoStartItem);
+
+        menu.Items.Add(new Separator());
+
+        // 退出
+        var exitItem = new MenuItem { Header = "退出" };
+        exitItem.Click += (_, _) => ExitApplication();
+        menu.Items.Add(exitItem);
+
+        _contextMenu = menu;
+        SyncMenuChecks();
+    }
+
+    private void SyncMenuChecks()
+    {
+        if (_toyYarnItem != null) _toyYarnItem.IsChecked = _config.Toy == "yarn";
+        if (_toyFishItem != null) _toyFishItem.IsChecked = _config.Toy == "fish";
+
+        if (_scale1Item != null) _scale1Item.IsChecked = Math.Abs(_config.Scale - 1.0) < 0.01;
+        if (_scale15Item != null) _scale15Item.IsChecked = Math.Abs(_config.Scale - 1.5) < 0.01;
+        if (_scale2Item != null) _scale2Item.IsChecked = Math.Abs(_config.Scale - 2.0) < 0.01;
+
+        if (_glassToggleItem != null) _glassToggleItem.IsChecked = _config.GlassBackdrop;
+
+        if (_themeDarkItem != null) _themeDarkItem.IsChecked = _config.Theme == "dark";
+        if (_themeLightItem != null) _themeLightItem.IsChecked = _config.Theme == "light";
+
+        if (_sleep15Item != null) _sleep15Item.IsChecked = _config.SleepAfterSec == 15;
+        if (_sleep60Item != null) _sleep60Item.IsChecked = _config.SleepAfterSec == 60;
+        if (_sleep180Item != null) _sleep180Item.IsChecked = _config.SleepAfterSec == 180;
+        if (_sleep300Item != null) _sleep300Item.IsChecked = _config.SleepAfterSec == 300;
+
+        bool autoStart = AutoStartManager.IsEnabled();
+        if (_autoStartItem != null) _autoStartItem.IsChecked = autoStart;
+        _trayIcon?.SyncAutoStartChecked(autoStart);
+    }
+
+    private void UpdateConfig(Action<AppConfig> mutate)
+    {
+        mutate(_config);
+        _config.Normalize();
+        _config.Save();
+        SyncMenuChecks();
+
+        var configJson = _config.ToHostConfigMessageJson();
+        PostJsonToFrontend(configJson);
+    }
+
+    private void ApplyAutoStart(bool enable)
+    {
+        AutoStartManager.SetEnabled(enable);
+        SyncMenuChecks();
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == NativeMethods.WM_EXITSIZEMOVE)
+        {
+            SnapToScreenEdgesAndSave();
+        }
+
+        return IntPtr.Zero;
+    }
+
+    private void SnapToScreenEdgesAndSave()
+    {
+        var workArea = GetCurrentScreenWorkAreaDip();
+        double w = ActualWidth > 0 ? ActualWidth : Width;
+        double h = ActualHeight > 0 ? ActualHeight : Height;
+
+        double left = Left;
+        double top = Top;
+
+        if (Math.Abs(left - workArea.Left) < SnapThresholdDip)
+        {
+            left = workArea.Left;
+        }
+        else if (Math.Abs((left + w) - workArea.Right) < SnapThresholdDip)
+        {
+            left = workArea.Right - w;
+        }
+
+        if (Math.Abs(top - workArea.Top) < SnapThresholdDip)
+        {
+            top = workArea.Top;
+        }
+        else if (Math.Abs((top + h) - workArea.Bottom) < SnapThresholdDip)
+        {
+            top = workArea.Bottom - h;
+        }
+
+        Left = Math.Clamp(left, workArea.Left, Math.Max(workArea.Left, workArea.Right - w));
+        Top = Math.Clamp(top, workArea.Top, Math.Max(workArea.Top, workArea.Bottom - h));
+
+        _config.WindowLeft = Math.Round(Left, 1);
+        _config.WindowTop = Math.Round(Top, 1);
+        _config.Save();
+    }
+
+    private void RestoreOrPlaceDefaultPosition()
+    {
+        if (_config.WindowLeft.HasValue && _config.WindowTop.HasValue
+            && IsPositionOnAnyScreen(_config.WindowLeft.Value, _config.WindowTop.Value))
+        {
+            Left = _config.WindowLeft.Value;
+            Top = _config.WindowTop.Value;
+            ClampInsideWorkArea(GetCurrentScreenWorkAreaDip());
+            return;
+        }
+
+        ResetPositionToBottomRight();
+    }
+
+    private void ResetPositionToBottomRight()
+    {
+        var workArea = SystemParameters.WorkArea;
+        double w = ActualWidth > 0 ? ActualWidth : Width;
+        double h = ActualHeight > 0 ? ActualHeight : Height;
+
+        Left = Math.Max(workArea.Left, workArea.Right - w - 24);
+        Top = Math.Max(workArea.Top, workArea.Bottom - h - 24);
+
+        _config.WindowLeft = Math.Round(Left, 1);
+        _config.WindowTop = Math.Round(Top, 1);
+        _config.Save();
+    }
+
+    private Rect GetCurrentScreenWorkAreaDip()
+    {
+        try
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            var screen = hwnd != IntPtr.Zero
+                ? WinForms.Screen.FromHandle(hwnd)
+                : WinForms.Screen.PrimaryScreen;
+
+            if (screen != null)
+            {
+                var wa = screen.WorkingArea;
+                var source = PresentationSource.FromVisual(this);
+                if (source?.CompositionTarget != null)
+                {
+                    var m = source.CompositionTarget.TransformFromDevice;
+                    var topLeft = m.Transform(new Point(wa.Left, wa.Top));
+                    var bottomRight = m.Transform(new Point(wa.Right, wa.Bottom));
+                    return new Rect(topLeft, bottomRight);
+                }
+
+                return new Rect(wa.Left, wa.Top, wa.Width, wa.Height);
+            }
+        }
+        catch
+        {
+            // Fall back to primary WPF WorkArea.
+        }
+
+        return SystemParameters.WorkArea;
+    }
+
+    private void ClampInsideWorkArea(Rect workArea)
+    {
+        double w = ActualWidth > 0 ? ActualWidth : Width;
+        double h = ActualHeight > 0 ? ActualHeight : Height;
+
+        double clampedLeft = Math.Clamp(Left, workArea.Left, Math.Max(workArea.Left, workArea.Right - w));
+        double clampedTop = Math.Clamp(Top, workArea.Top, Math.Max(workArea.Top, workArea.Bottom - h));
+
+        if (Math.Abs(Left - clampedLeft) > 0.5)
+        {
+            Left = clampedLeft;
+        }
+        if (Math.Abs(Top - clampedTop) > 0.5)
+        {
+            Top = clampedTop;
+        }
+    }
+
+    private bool IsPositionOnAnyScreen(double leftDip, double topDip)
+    {
+        try
+        {
+            var source = PresentationSource.FromVisual(this);
+            var toDevice = source?.CompositionTarget?.TransformToDevice;
+            var pt = toDevice.HasValue
+                ? toDevice.Value.Transform(new Point(leftDip + 20, topDip + 20))
+                : new Point(leftDip + 20, topDip + 20);
+
+            var drawingPt = new System.Drawing.Point((int)Math.Round(pt.X), (int)Math.Round(pt.Y));
+            foreach (var screen in WinForms.Screen.AllScreens)
+            {
+                if (screen.WorkingArea.Contains(drawingPt))
+                {
+                    return true;
+                }
+            }
+        }
+        catch
+        {
+            // Ignore screen enumeration error.
+        }
+
+        return false;
+    }
+
+    private void ToggleWindowVisibility()
+    {
+        if (IsVisible)
+        {
+            Hide();
+        }
+        else
+        {
+            Show();
+            Topmost = true;
+            Activate();
+        }
+    }
+
+    private void ExitApplication()
+    {
+        if (_isExiting)
+        {
+            return;
+        }
+
+        _isExiting = true;
+        _probeCts?.Cancel();
+        _probeCts?.Dispose();
+        _probeCts = null;
+
+        _trayIcon?.Dispose();
+        _trayIcon = null;
+
+        _hwndSource?.RemoveHook(WndProc);
+        _hwndSource = null;
+
+        try
+        {
+            _config.WindowLeft = Math.Round(Left, 1);
+            _config.WindowTop = Math.Round(Top, 1);
+            _config.Save();
+        }
+        catch
+        {
+            // Ignore shutdown save errors.
+        }
+
+        Application.Current.Shutdown(0);
+    }
+
+    private void MainWindow_Closing(object? sender, CancelEventArgs e)
+    {
+        if (!_isExiting)
+        {
+            ExitApplication();
+        }
+    }
+
+    private static string ResolveDistPath()
+    {
+        // 1) 正式安装：dist 与 exe 同级
+        var adjacent = Path.Combine(AppContext.BaseDirectory, "dist");
+        if (File.Exists(Path.Combine(adjacent, "index.html")))
+        {
+            return adjacent;
+        }
+
+        // 2) 安装到 %LOCALAPPDATA%\CatOnDuty\：exe 在 publish 子目录时仍能找回 dist
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var installed = Path.Combine(localAppData, "CatOnDuty", "dist");
+        if (File.Exists(Path.Combine(installed, "index.html")))
+        {
+            return installed;
+        }
+
+        // 3) 仓库内开发：windows/CatOnDuty.Win/bin/<cfg>/<tfm>/ 往上找仓库根的 dist/
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        for (int i = 0; i < 8 && dir != null; i++, dir = dir.Parent)
+        {
+            var candidate = Path.Combine(dir.FullName, "dist");
+            if (File.Exists(Path.Combine(candidate, "index.html")))
+            {
+                return candidate;
+            }
+        }
+
+        return adjacent;
+    }
+}
