@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { AppWindow, Monitor, Sparkles } from 'lucide-react';
+import { AppWindow, Monitor, Palette, Sparkles } from 'lucide-react';
 import {
   APP_VERSION,
   PlatformPreview,
@@ -12,8 +12,9 @@ import { AgentSignalInspector } from './components/AgentSignalInspector';
 import { ThreeStatePreview } from './components/ThreeStatePreview';
 import { PromoStudio } from './components/PromoStudio';
 import { DesktopWidgetView } from './components/DesktopWidgetView';
+import { LogoStudio } from './components/LogoStudio';
 
-type AppTab = 'simulator' | 'promo';
+type AppTab = 'simulator' | 'promo' | 'logos';
 
 const STORAGE_WIN_CONFIG_KEY = 'cat_on_duty_win_widget_v1';
 
@@ -116,11 +117,12 @@ const SimulatorApp: React.FC = () => {
         {/* Header */}
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800/80 pb-5">
           <div className="flex items-center gap-3.5">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-zinc-700/70 bg-zinc-900 shadow-inner">
+            <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl border border-zinc-700/70 bg-[#111318] shadow-md shadow-black/40">
               <img
-                src="/sprites/cat_sit_open@2x.png"
+                src="./icons/app-icon-256.png"
                 alt="Cat on Duty"
-                className="pixel-crisp h-7 w-7 invert"
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover"
               />
             </div>
             <div>
@@ -161,7 +163,19 @@ const SimulatorApp: React.FC = () => {
               }`}
             >
               <Sparkles className="h-3.5 w-3.5" />
-              <span>宣传素材工坊 (动图/视频)</span>
+              <span>宣传素材工坊</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('logos')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                activeTab === 'logos'
+                  ? 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/40'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <Palette className="h-3.5 w-3.5" />
+              <span>应用图标</span>
             </button>
           </div>
         </header>
@@ -266,8 +280,10 @@ const SimulatorApp: React.FC = () => {
             {/* 3. Three-State Preview Matrix (1:1 & 4x) + PNG Export */}
             <ThreeStatePreview chaseToy={chaseToy} />
           </>
-        ) : (
+        ) : activeTab === 'promo' ? (
           <PromoStudio chaseToy={chaseToy} theme={theme} winConfig={winConfig} />
+        ) : (
+          <LogoStudio />
         )}
       </div>
     </div>
