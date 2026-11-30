@@ -42,4 +42,25 @@ open "macos/build/Cat on Duty.app"
 cp -R "macos/build/Cat on Duty.app" /Applications/
 ```
 
-> 注：v5.0 遗留的根目录 `build.sh` 与 `build_release.sh`（引用已删除的 `breathing_dot.swift` / `cpu_probe.c`）已彻底废弃；如 `main` 分支仍残留这两个死脚本，合并时直接删除即可。
+> 注：v5.0 遗留的根目录 `build.sh` 与 `build_release.sh`（引用已删除的 `breathing_dot.swift` / `cpu_probe.c`）已彻底废弃；`main` 分支已于 2026-11-30 删除。
+
+## 踩坑（改脚本前必读）
+
+1. **macOS 自带 bash 是 3.2，空数组别用 `"${arr[@]:-}"`**。在 bash 3.2 下它会展开成**一个空参数**，`build_mac.sh` 的 `case` 命中 `*)`，直接打 `Unknown option:` 后 `exit 1`，而报错里选项名是空的，极难排查（已在 2026-11-30 修掉一次）。正确写法：
+
+   ```bash
+   if [[ ${#BUILD_ARGS[@]} -gt 0 ]]; then
+     bash macos/build_mac.sh "${BUILD_ARGS[@]}"
+   else
+     bash macos/build_mac.sh
+   fi
+   ```
+
+2. **`skill/cat-on-duty/scripts/diagnose.py` 只支持 Windows**（开头 `os.name != "nt"` 就退出）。Mac 侧排障用 `pgrep -lf CatOnDuty` / `xattr -l` / `ls ~/.workbuddy/projects/*/*.jsonl`，别在安装脚本里引导用户跑它。
+
+3. **`.sh` 必须 LF**。仓库 `.gitattributes` 已强制 `*.sh text eol=lf`，新增脚本别用 CRLF，否则 Mac 上 `bad interpreter`。
+
+4. **`SKILL.md` 里不要写 macOS 有开机自启**。Swift 外壳没有 LaunchAgent / SMAppService，菜单里也没有该项；只有 Windows 写 `HKCU\...\Run`。
+
+5. **首次构建要 Node 18+**，`npm install` 约 3–5 分钟；不提供预编译 `.app`（未签名会被 Gatekeeper 拦）。
+
