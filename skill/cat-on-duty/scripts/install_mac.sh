@@ -78,7 +78,13 @@ npm run build
 
 # ---------- 4. 编译 .app ----------
 info "编译 macOS 外壳 ..."
-bash macos/build_mac.sh "${BUILD_ARGS[@]:-}"
+# 注意：macOS 自带的是 bash 3.2，空数组用 "${arr[@]:-}" 会展开成一个空参数，
+# 被 build_mac.sh 当成未知选项直接退出。必须显式判空。
+if [[ ${#BUILD_ARGS[@]} -gt 0 ]]; then
+  bash macos/build_mac.sh "${BUILD_ARGS[@]}"
+else
+  bash macos/build_mac.sh
+fi
 
 APP="$REPO_ROOT/macos/build/Cat on Duty.app"
 [[ -d "$APP" ]] || die "编译结束但没找到 $APP"
@@ -100,4 +106,9 @@ fi
 
 echo
 echo "接下来：小猫应该出现在屏幕右上角菜单栏。"
-echo "看不到猫？跑诊断：python3 $SCRIPT_DIR/diagnose.py  （或看 ~/Library/Logs/CatOnDuty/）"
+echo "看不到猫？按顺序查："
+echo "  1) 进程在不在：   pgrep -lf CatOnDuty"
+echo "  2) 有没有被拦：   xattr -l \"/Applications/Cat on Duty.app\""
+echo "  3) 会话日志有没有：ls -1 ~/.workbuddy/projects/*/*.jsonl 2>/dev/null | tail -3"
+echo
+echo "注意：scripts/diagnose.py 只支持 Windows，在 macOS 上会直接退出，别用它排障。"

@@ -95,6 +95,12 @@ bash scripts/install_mac.sh
 
 脚本会依次：检查 Xcode Command Line Tools → 克隆／更新仓库 → `npm install && npm run build` → `bash macos/build_mac.sh` → `open` 出 `Cat on Duty.app` → 提示是否需要挪进 `/Applications`。
 
+**前置条件（缺一个脚本就停，不会装一半）**：macOS 12+、Xcode Command Line Tools、Node.js 18+、git、能连 GitHub。首次编译约 3–5 分钟，主要花在 `npm install` 上。
+
+**macOS 版目前没有开机自启**（Windows 有）。菜单里只有：状态、追逐玩具、小猫配色、休眠时长、退出。
+
+**在 macOS 上排查问题不要用 `scripts/diagnose.py`**——它只支持 Windows，在 Mac 上会直接报「本脚本只支持 Windows」并退出。macOS 侧按这个顺序查：`pgrep -lf CatOnDuty` 看进程 → `xattr -l` 看有没有被隔离 → `ls ~/.workbuddy/projects/*/*.jsonl` 看会话日志在不在 → 都没有就重跑 `install_mac.sh` 看编译输出。
+
 也可以手动三步：
 
 ```bash
@@ -141,7 +147,7 @@ macOS 卸载：`rm -rf "/Applications/Cat on Duty.app"`，配置在 `~/Library/A
 - **读取**：`~/.workbuddy/projects/*/*.jsonl` 的**尾部 64 KB**（只读、不锁、不改），以及「本机是否存在 WorkBuddy 进程」。
 - **不读取**：会话的完整内容不会被加载；正文只用于判定 `type` / `role` / token 计数三类字段。
 - **不上传**：无任何网络请求，无遥测，无账号体系。
-- **写入**：仅安装目录、配置目录、桌面入口，以及（可选）开机自启注册表项 `HKCU\...\Run`（macOS 为 LaunchAgent）。
+- **写入**：仅安装目录、配置目录、桌面入口，以及（可选）开机自启注册表项 `HKCU\...\Run`（仅 Windows；macOS 版不写任何自启项）。
 - **卸载**：`install.py --uninstall --purge` 会清干净上述全部位置。
 
 ## 交付口径
