@@ -1,0 +1,420 @@
+import React from 'react';
+import { Activity, Cpu, FileJson, Moon, Play, Power, Timer, Upload } from 'lucide-react';
+import {
+  CatState,
+  DemoMode,
+  ParsedTailResult,
+  SleepAfterSec,
+  ToyType,
+} from '../types/catOnDuty';
+import { SAMPLE_JSONL_PRESETS } from '../engine/jsonlParser';
+import { widthForState } from '../engine/catRenderer';
+
+interface AgentSignalInspectorProps {
+  catState: CatState;
+  sleepAfterSec: SleepAfterSec;
+  sleepCountdown: number | null;
+  chaseToy: ToyType;
+  demoMode: DemoMode;
+  workBuddyRunning: boolean;
+  jsonlText: string;
+  parsedTail: ParsedTailResult;
+  effectiveCalmAfter: number;
+  calmCountdown: number | null;
+  onSetDemoMode: (mode: DemoMode) => void;
+  onSetToy: (toy: ToyType) => void;
+  onSetSleepAfter: (sec: SleepAfterSec) => void;
+  onToggleProcess: (running: boolean) => void;
+  onChangeJsonl: (text: string) => void;
+  onAppendJsonl: (line: string) => void;
+  onTriggerStretchToSit: () => void;
+  onTriggerStretchToSleep: () => void;
+}
+
+const SLEEP_AFTER_OPTIONS: Array<{ value: SleepAfterSec; label: string }> = [
+  { value: 15, label: '15s 预览' },
+  { value: 60, label: '1 分钟' },
+  { value: 180, label: '3 分钟' },
+  { value: 300, label: '5 分钟' },
+];
+
+const DEMO_LABELS: Record<DemoMode, string> = {
+  auto: '自动流转',
+  busy: '追球工作',
+  idle: '蹲坐守球',
+  sleep: '久闲趴睡',
+};
+
+const STATE_INFO: Record<CatState, { label: string; desc: string }> = {
+  busy: {
+    label: 'busy (56×18pt)',
+    desc: '干活中 — 小猫奔跑追逐玩具，完成后平稳减速、无缝衔接到伸懒腰',
+  },
+  stretchToSit: {
+    label: 'stretch → sit (38×18pt)',
+    desc: '任务刚完成 — 2.6s 同源 @2x 柔边补间弓背伸懒腰，首尾无缝接回蹲坐',
+  },
+  idle: {
+    label: 'idle (38×18pt)',
+    desc: '蹲坐守球 — 玩具乖乖停在身旁，每 3.2s 眨眼，久闲后自动再伸懒腰入睡',
+  },
+  stretchToSleep: {
+    label: 'stretch → sleep (38×18pt)',
+    desc: '久闲犯困 — 2.6s 丝滑伸懒腰后顺势蜷身，无缝融入趴睡姿态',
+  },
+  sleep: {
+    label: 'sleep (38×18pt)',
+    desc: '长期空闲 — 趴睡守着玩具飘出轻柔 z，新任务一来瞬间唤醒',
+  },
+};
+
+function formatCountdown(sec: number): string {
+  const s = Math.ceil(sec);
+  if (s >= 60) {
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${m}m${String(r).padStart(2, '0')}s`;
+  }
+  return `${s}s`;
+}
+
+export const AgentSignalInspector: React.FC<AgentSignalInspectorProps> = ({
+  catState,
+  sleepAfterSec,
+  sleepCountdown,
+  chaseToy,
+  demoMode,
+  workBuddyRunning,
+  jsonlText,
+  parsedTail,
+  effectiveCalmAfter,
+  calmCountdown,
+  onSetDemoMode,
+  onSetToy,
+  onSetSleepAfter,
+  onToggleProcess,
+  onChangeJsonl,
+  onAppendJsonl,
+  onTriggerStretchToSit,
+  onTriggerStretchToSleep,
+}) => {
+  const info = STATE_INFO[catState];
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        onSetDemoMode('auto');
+        onToggleProcess(true);
+        onChangeJsonl(reader.result);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  return (
+    <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      {/* Left column: Lifecycle & Signal Controls */}
+      <div className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4 lg:col-span-5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Activity className="h-4 w-4 text-emerald-400" />
+            <h3 className="text-sm font-medium text-zinc-100">状态机与作息节奏</h3>
+          </div>
+          <span className="font-mono text-[11px] text-zinc-300 tabular-nums whitespace-nowrap">
+            {info.label}
+          </span>
+        </div>
+
+        <p className="text-xs text-zinc-400">{info.desc}</p>
+
+        {/* Process activity / Long-idle sleep toggle */}
+        <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-medium text-zinc-300">
+              <Cpu className="h-3.5 w-3.5 text-zinc-400" />
+              <span>WorkBuddy 活动监听</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onToggleProcess(!workBuddyRunning)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                workBuddyRunning
+                  ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/40 hover:bg-emerald-500/25'
+                  : 'bg-zinc-800 text-zinc-300 ring-1 ring-zinc-700 hover:bg-zinc-700'
+              }`}
+            >
+              {workBuddyRunning ? (
+                <Power className="h-3 w-3" />
+              ) : (
+                <Moon className="h-3 w-3 text-amber-300" />
+              )}
+              <span>{workBuddyRunning ? '监听任务中' : '长期无任务 · 趴睡'}</span>
+            </button>
+          </div>
+          <div className="font-mono text-[11px] text-zinc-500">
+            {workBuddyRunning
+              ? '检测到新任务立刻奔跑追球，结束后自动伸懒腰坐下'
+              : '未运行或长期静默，小猫安稳趴在玩具旁打盹'}
+          </div>
+        </div>
+
+        {/* Demo Mode, Toy & Stretch Preview Controls */}
+        <div className="space-y-3">
+          <div>
+            <div className="mb-1.5 text-xs font-medium text-zinc-300">
+              形态预览模式
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {(['auto', 'busy', 'idle', 'sleep'] as DemoMode[]).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => onSetDemoMode(mode)}
+                  className={`rounded-lg border px-2 py-1.5 text-xs font-medium transition whitespace-nowrap ${
+                    demoMode === mode
+                      ? 'border-sky-500/60 bg-sky-500/15 text-sky-200'
+                      : 'border-zinc-800 bg-zinc-950/50 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                  }`}
+                >
+                  {DEMO_LABELS[mode]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div>
+              <div className="mb-1.5 text-xs font-medium text-zinc-300">
+                伴随玩具（追球/守球统一）
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onSetToy('yarn')}
+                  className={`rounded-lg border px-2 py-1.5 text-xs font-medium transition whitespace-nowrap ${
+                    chaseToy === 'yarn'
+                      ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200'
+                      : 'border-zinc-800 bg-zinc-950/50 text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  毛线球
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSetToy('fish')}
+                  className={`rounded-lg border px-2 py-1.5 text-xs font-medium transition whitespace-nowrap ${
+                    chaseToy === 'fish'
+                      ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200'
+                      : 'border-zinc-800 bg-zinc-950/50 text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  小鱼干
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1.5 text-xs font-medium text-zinc-300">
+                伸懒腰转场测试 (2.6s)
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={onTriggerStretchToSit}
+                  className={`rounded-lg border px-2 py-1.5 text-xs font-medium transition whitespace-nowrap ${
+                    catState === 'stretchToSit'
+                      ? 'border-emerald-500/60 bg-emerald-500/20 text-emerald-200'
+                      : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                  }`}
+                >
+                  伸懒腰→坐
+                </button>
+                <button
+                  type="button"
+                  onClick={onTriggerStretchToSleep}
+                  className={`rounded-lg border px-2 py-1.5 text-xs font-medium transition whitespace-nowrap ${
+                    catState === 'stretchToSleep'
+                      ? 'border-amber-500/60 bg-amber-500/20 text-amber-200'
+                      : 'border-zinc-700 bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
+                  }`}
+                >
+                  伸懒腰→睡
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Idle -> Sleep Duration Selector */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-medium text-zinc-300">
+                <Timer className="h-3.5 w-3.5 text-emerald-400" />
+                <span>蹲坐多久后伸懒腰入睡</span>
+              </span>
+              {catState === 'stretchToSleep' ? (
+                <span className="font-mono text-[11px] text-amber-300 whitespace-nowrap">
+                  正在伸懒腰趴下…
+                </span>
+              ) : catState === 'idle' && sleepCountdown !== null ? (
+                <span className="font-mono text-[11px] text-zinc-400 tabular-nums whitespace-nowrap">
+                  {formatCountdown(sleepCountdown)} 后入睡
+                </span>
+              ) : null}
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {SLEEP_AFTER_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => onSetSleepAfter(opt.value)}
+                  className={`rounded-lg border px-2 py-1.5 text-xs font-medium transition whitespace-nowrap tabular-nums ${
+                    sleepAfterSec === opt.value
+                      ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200'
+                      : 'border-zinc-800 bg-zinc-950/50 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Live Telemetry Readout */}
+        <div className="grid grid-cols-3 gap-2 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3 font-mono text-[11px] tabular-nums">
+          <div>
+            <div className="text-zinc-500">tailType</div>
+            <div className="mt-0.5 text-zinc-200">{parsedTail.tailType}</div>
+          </div>
+          <div>
+            <div className="text-zinc-500">calmWindow</div>
+            <div className="mt-0.5 text-zinc-200">
+              {calmCountdown !== null
+                ? `${calmCountdown.toFixed(1)}s / ${effectiveCalmAfter.toFixed(1)}s`
+                : `${effectiveCalmAfter.toFixed(1)}s`}
+            </div>
+          </div>
+          <div>
+            <div className="text-zinc-500">canvasSize</div>
+            <div className="mt-0.5 text-zinc-200">
+              {widthForState(catState)}×18pt
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Right column: JSONL Tail Simulator */}
+      <div className="flex flex-col space-y-3 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4 lg:col-span-7">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <FileJson className="h-4 w-4 text-sky-400" />
+            <h3 className="text-sm font-medium text-zinc-100">
+              会话日志尾部解析器 (latestSessionTail / .jsonl)
+            </h3>
+          </div>
+
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 transition hover:bg-zinc-700">
+            <Upload className="h-3.5 w-3.5 text-sky-400" />
+            <span>导入真实 .jsonl</span>
+            <input
+              type="file"
+              accept=".jsonl,.json,.txt"
+              onChange={handleFileUpload}
+              className="hidden"
+            />
+          </label>
+        </div>
+
+        {/* Preset buttons */}
+        <div className="flex flex-wrap gap-1.5">
+          {Object.entries(SAMPLE_JSONL_PRESETS).map(([key, preset]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => {
+                onSetDemoMode('auto');
+                onToggleProcess(true);
+                onChangeJsonl(preset.content);
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-1 text-[11px] font-medium text-zinc-300 transition hover:border-zinc-600 hover:text-white"
+              title={preset.description}
+            >
+              <Play className="h-2.5 w-2.5 text-emerald-400" />
+              <span>{preset.label}</span>
+            </button>
+          ))}
+        </div>
+
+        <textarea
+          value={jsonlText}
+          onChange={(e) => {
+            onSetDemoMode('auto');
+            onChangeJsonl(e.target.value);
+          }}
+          rows={6}
+          spellCheck={false}
+          className="w-full flex-1 rounded-xl border border-zinc-800 bg-[#0d0e11] p-3 font-mono text-xs leading-relaxed text-zinc-200 focus:border-sky-500/60 focus:outline-none"
+          placeholder='{"type":"function_call","name":"bash","arguments":{"cmd":"npm test"}}'
+        />
+
+        {/* Quick append events */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                onSetDemoMode('auto');
+                onToggleProcess(true);
+                onAppendJsonl('{"type":"message","role":"user","content":"Run unit tests"}');
+              }}
+              className="rounded-md border border-zinc-700/80 bg-zinc-800/70 px-2 py-1 text-[11px] text-zinc-200 hover:bg-zinc-700"
+            >
+              + user message
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onSetDemoMode('auto');
+                onToggleProcess(true);
+                onAppendJsonl('{"type":"function_call","name":"run_tests","arguments":{}}');
+              }}
+              className="rounded-md border border-zinc-700/80 bg-zinc-800/70 px-2 py-1 text-[11px] text-zinc-200 hover:bg-zinc-700"
+            >
+              + function_call
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onSetDemoMode('auto');
+                onToggleProcess(true);
+                onAppendJsonl('{"type":"function_call_result","name":"run_tests","ok":true}');
+              }}
+              className="rounded-md border border-zinc-700/80 bg-zinc-800/70 px-2 py-1 text-[11px] text-zinc-200 hover:bg-zinc-700"
+            >
+              + function_call_result
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onSetDemoMode('auto');
+                onToggleProcess(true);
+                onAppendJsonl('{"type":"message","role":"assistant","content":"All tests passed!"}');
+              }}
+              className="rounded-md border border-zinc-700/80 bg-zinc-800/70 px-2 py-1 text-[11px] text-zinc-200 hover:bg-zinc-700"
+            >
+              + assistant message
+            </button>
+          </div>
+
+          <span className="text-[11px] text-zinc-500">
+            解析行数: {parsedTail.validJsonLines} / {parsedTail.totalLines}
+          </span>
+        </div>
+      </div>
+    </section>
+  );
+};

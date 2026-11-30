@@ -1,0 +1,5 @@
+{
+  "name": "Cat on Duty",
+  "description": "macOS menu bar status lamp that watches AI coding agent activity and displays an animated pixel-art cat chasing yarn/fish, sitting idle with a green dot, or sleeping offline with a yellow dot.",
+  "requestFramePermissions": []
+}

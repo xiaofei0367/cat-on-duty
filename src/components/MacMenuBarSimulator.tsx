@@ -1,0 +1,296 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, Download, Moon, Sun, Wifi } from 'lucide-react';
+import { APP_VERSION, CatState, MenuBarTheme, StretchMode, ToyType } from '../types/catOnDuty';
+import { AnimationClock } from '../hooks/useCatStateMachine';
+import { loadSpriteBank } from '../engine/catRenderer';
+import { generateMenuBarGif } from '../engine/menuBarPromoRenderer';
+import { CatLampCanvas } from './CatLampCanvas';
+
+interface MacMenuBarSimulatorProps {
+  catState: CatState;
+  stretchMode: StretchMode;
+  chaseToy: ToyType;
+  theme: MenuBarTheme;
+  workBuddyRunning: boolean;
+  calmCountdown: number | null;
+  sharedClockRef: React.MutableRefObject<AnimationClock>;
+  onStretchFinish: (completed: 'stretchToSit' | 'stretchToSleep') => void;
+  onTriggerStretchToSit: () => void;
+  onTriggerStretchToSleep: () => void;
+  onSelectToy: (toy: ToyType) => void;
+  onToggleTheme: (theme: MenuBarTheme) => void;
+  onToggleProcess: (running: boolean) => void;
+}
+
+export const MacMenuBarSimulator: React.FC<MacMenuBarSimulatorProps> = ({
+  catState,
+  stretchMode,
+  chaseToy,
+  theme,
+  workBuddyRunning,
+  calmCountdown,
+  sharedClockRef,
+  onStretchFinish,
+  onTriggerStretchToSit,
+  onTriggerStretchToSleep,
+  onSelectToy,
+  onToggleTheme,
+  onToggleProcess,
+}) => {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [exportingGif, setExportingGif] = useState(false);
+  const [clockText, setClockText] = useState(() =>
+    new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+  );
+  const menuContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setClockText(
+        new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+      );
+    }, 10000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    if (menuOpen) {
+      window.addEventListener('mousedown', handleOutside);
+    }
+    return () => window.removeEventListener('mousedown', handleOutside);
+  }, [menuOpen]);
+
+  const isDark = theme === 'dark';
+  const toyLabel = chaseToy === 'yarn' ? '毛线球' : '小鱼干';
+  const tooltip = `Cat on Duty — 奔跑追${toyLabel}=干活中, 伸懒腰坐下守${toyLabel}=已完成, 久闲伸懒腰趴睡=休息中`;
+
+  const handleExportCurrentBarGif = async () => {
+    setExportingGif(true);
+    try {
+      const bank = await loadSpriteBank();
+      const blob = await generateMenuBarGif(bank, {
+        style: 'menubar-strip',
+        theme,
+        toy: chaseToy,
+        forcedState: catState,
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `cat-on-duty-menubar-${catState}-${theme}-${chaseToy}.gif`;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } finally {
+      setExportingGif(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-medium text-zinc-200">
+            macOS 菜单栏实机模拟 (1:1 Menu Bar)
+          </h2>
+          <p className="text-xs text-zinc-400">
+            点击菜单栏小猫图标可打开原生右键/左键菜单，切换追逐物偏好并持久化。
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={exportingGif}
+            onClick={handleExportCurrentBarGif}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/25 disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>{exportingGif ? '导出中...' : '导出当前状态动图 (.gif)'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onToggleTheme(isDark ? 'light' : 'dark')}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-800/80 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-700"
+          >
+            {isDark ? <Moon className="h-3.5 w-3.5 text-sky-300" /> : <Sun className="h-3.5 w-3.5 text-amber-300" />}
+            <span>{isDark ? 'Dark Menu Bar (#1e1e1e)' : 'Light Menu Bar (#f5f5f5)'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Simulated macOS Menu Bar */}
+      <div
+        className={`relative flex h-9 items-center justify-between rounded-xl border px-3.5 transition-colors ${
+          isDark
+            ? 'border-zinc-700/70 bg-[#1e1e1e] text-zinc-100 shadow-lg shadow-black/40'
+            : 'border-zinc-300 bg-[#f5f5f5] text-zinc-900 shadow-sm'
+        }`}
+      >
+        {/* Left side: Apple logo + active app name */}
+        <div className="flex items-center gap-4 text-[12px] select-none">
+          <span className="font-semibold tracking-tight"></span>
+          <span className="font-semibold">
+            {workBuddyRunning ? 'WorkBuddy' : 'Finder'}
+          </span>
+          <span className="hidden opacity-75 sm:inline">File</span>
+          <span className="hidden opacity-75 sm:inline">Edit</span>
+          <span className="hidden opacity-75 sm:inline">View</span>
+          <span className="hidden opacity-75 md:inline">Window</span>
+        </div>
+
+        {/* Right side: NSStatusItem + system tray */}
+        <div className="flex items-center gap-2.5" ref={menuContainerRef}>
+          <div className="relative">
+            <button
+              type="button"
+              title={tooltip}
+              onClick={() => setMenuOpen((o) => !o)}
+              className={`flex h-6 items-center justify-center rounded px-1 transition ${
+                menuOpen
+                  ? isDark
+                    ? 'bg-white/15'
+                    : 'bg-black/10'
+                  : isDark
+                  ? 'hover:bg-white/10'
+                  : 'hover:bg-black/5'
+              }`}
+            >
+              <CatLampCanvas
+                state={catState}
+                stretchMode={stretchMode}
+                toy={chaseToy}
+                dark={isDark}
+                zoom={1}
+                calmCountdown={calmCountdown}
+                sharedClockRef={sharedClockRef}
+                onStretchFinish={onStretchFinish}
+              />
+            </button>
+
+            {menuOpen && (
+              <div
+                className={`absolute right-0 top-8 z-30 w-52 rounded-lg border p-1.5 text-[13px] shadow-2xl backdrop-blur-md ${
+                  isDark
+                    ? 'border-zinc-700/80 bg-zinc-800/95 text-zinc-100'
+                    : 'border-zinc-300 bg-white/95 text-zinc-900'
+                }`}
+              >
+                <div className="px-2.5 py-1 text-xs font-medium opacity-50">
+                  Cat on Duty v{APP_VERSION}
+                </div>
+                <div
+                  className={`my-1 h-px ${isDark ? 'bg-zinc-700/80' : 'bg-zinc-200'}`}
+                />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectToy('yarn');
+                    setMenuOpen(false);
+                  }}
+                  className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left transition ${
+                    isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-500 hover:text-white'
+                  }`}
+                >
+                  <span className="flex w-4 items-center justify-center">
+                    {chaseToy === 'yarn' && <Check className="h-3.5 w-3.5" />}
+                  </span>
+                  <span>追逐物：毛线球</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectToy('fish');
+                    setMenuOpen(false);
+                  }}
+                  className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left transition ${
+                    isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-500 hover:text-white'
+                  }`}
+                >
+                  <span className="flex w-4 items-center justify-center">
+                    {chaseToy === 'fish' && <Check className="h-3.5 w-3.5" />}
+                  </span>
+                  <span>追逐物：小鱼干</span>
+                </button>
+
+                <div
+                  className={`my-1 h-px ${isDark ? 'bg-zinc-700/80' : 'bg-zinc-200'}`}
+                />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onTriggerStretchToSit();
+                    setMenuOpen(false);
+                  }}
+                  className={`flex w-full items-center justify-between rounded px-2 py-1 text-left transition ${
+                    isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-500 hover:text-white'
+                  }`}
+                >
+                  <span className="pl-6">伸懒腰 → 蹲坐</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onTriggerStretchToSleep();
+                    setMenuOpen(false);
+                  }}
+                  className={`flex w-full items-center justify-between rounded px-2 py-1 text-left transition ${
+                    isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-500 hover:text-white'
+                  }`}
+                >
+                  <span className="pl-6">伸懒腰 → 趴睡</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onToggleProcess(!workBuddyRunning);
+                    setMenuOpen(false);
+                  }}
+                  className={`flex w-full items-center justify-between rounded px-2 py-1 text-left transition ${
+                    isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-500 hover:text-white'
+                  }`}
+                >
+                  <span className="pl-6">
+                    {workBuddyRunning ? '模拟长期无任务（趴睡）' : '恢复监听任务'}
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          <Wifi className="h-3.5 w-3.5 opacity-80" />
+          {/* Battery icon matching docs/states_preview.png */}
+          <div className="flex items-center gap-0.5 opacity-85">
+            <div
+              className={`flex h-2.5 w-5 items-center rounded-[2px] border p-[1.5px] ${
+                isDark ? 'border-zinc-200' : 'border-zinc-800'
+              }`}
+            >
+              <div
+                className={`h-full w-3.5 rounded-[1px] ${
+                  isDark ? 'bg-zinc-200' : 'bg-zinc-800'
+                }`}
+              />
+            </div>
+            <div
+              className={`h-1 w-[1.5px] rounded-r ${
+                isDark ? 'bg-zinc-200' : 'bg-zinc-800'
+              }`}
+            />
+          </div>
+          <span className="text-[12px] font-medium tabular-nums">{clockText}</span>
+        </div>
+      </div>
+    </div>
+  );
+};
