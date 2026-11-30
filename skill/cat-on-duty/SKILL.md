@@ -139,6 +139,7 @@ macOS 卸载：`rm -rf "/Applications/Cat on Duty.app"`，配置在 `~/Library/A
 8. **托盘图标默认进折叠区**：Win11 新装应用的通知区图标默认不常显，这是系统行为，程序控制不了，只能让用户手动拖出来。**不要误判成安装失败**——先用诊断脚本确认进程与窗口都在。
 9. **一次只能有一个实例**：主程序有命名 Mutex 保护，第二次启动会激活已有窗口后自行退出。`--selftest` 与 `--allow-multi` 不受限制。
 10. **macOS 菜单栏宽度会变**：奔跑态 `60pt`（56×18pt 画布），蹲坐／趴睡缩到 `42pt`（38×18pt）。这是设计行为，不是抖动。
+11. **显卡驱动重置会让挂件退出**（v5.1.0 之前）：`WebView2 GpuProcessExited` 之后 DWM 会短暂关闭桌面合成，WPF `WindowChrome` 此时调 `DwmExtendFrameIntoClientArea` 必抛 `0x80263001`。旧版没接住这个异常，表现为「挂件用着用着没了」。现已只吞这一个 HResult，其余异常照旧终止。**若用户反馈「自己消失」，先看 `%LOCALAPPDATA%\CatOnDuty\crash.log` 里有没有 `0x80263001`。**
 
 更细的排障路径见 `references/troubleshooting.md`；外壳与前端之间的消息协议见 `references/protocol.md`。
 

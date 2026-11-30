@@ -158,6 +158,7 @@ SetVirtualHostNameToFolderMapping("catonduty.local", distPath, Allow)
 
 ## 8. 已知问题（留给下一轮迭代）
 
+0. ~~**桌面合成失效时整个程序退出**~~（2026-11-30 已修）。实测链路：`WebView2 GpuProcessExited(ExitCode=34)` → 2.4 秒后 DWM 关掉桌面合成 → WPF `WindowChromeWorker._HandleDwmCompositionChanged` 调 `DwmExtendFrameIntoClientArea` 抛 `COMException 0x80263001`（`ERROR_DWM_COMPOSITION_DISABLED`）→ 冒到 `DispatcherUnhandledException` → 原代码 `e.Handled = false` 直接带走进程。**两处改动**：① `App.xaml.cs` 只吞这一个 HResult，其余异常照旧终止（不掩盖真 bug）；② `ProcessFailed` 不再在 GPU 进程退出时隐藏 WebView（WebView2 会自建 GPU 进程，藏起来等于猫再也不回来），渲染/浏览器进程崩溃则先 `Reload()` 两次，仍失败才降级成文字提示。触发条件：显卡驱动重置、远程桌面接管、显示器热插拔、系统休眠唤醒。
 1. **毛玻璃是降级的**：现在是前端 CSS 半透明深色卡片，桌面背景没有被真实模糊。当前窗口用 `WindowChrome` + `DwmExtendFrameIntoClientArea` 实现透明（`AllowsTransparency=False`）；若改成 `AllowsTransparency=True`，窗口会拿到 `WS_EX_LAYERED`，而 WebView2 是 `HwndHost` 子窗口，**DWM 不会把子窗口绘制进 layered 顶层窗** —— 表现为窗口存在、`GetWindowRect` 有值、屏幕上却什么都没有，这是本外壳踩过的最深的坑。要真模糊建议换 `DWMWA_SYSTEMBACKDROP_TYPE` 且窗口不透明，需重做透明方案。
 2. **多显示器 + 高 DPI 下窗口坐标会漂**：主屏 4K@200% 时 config 里记的 DIP 坐标，重启后 `ClampInsideWorkArea` 会把窗口压到另一块屏。需要在保存/还原时统一换算到物理像素（`PerMonitorV2` + 记录显示器 ID）。
 3. **贴边吸附只做了四边 20 px 判定**，没有做多屏各自的工作区边界。

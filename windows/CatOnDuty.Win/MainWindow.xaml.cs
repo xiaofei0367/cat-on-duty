@@ -30,6 +30,8 @@ public partial class MainWindow : Window
     private bool _frontendReady;
     private bool _initialSignalPushed;
     private bool _isExiting;
+    private int _webViewFailureCount;   // WebView2 渲染/浏览器进程连续崩溃次数
+    private int _dwmLossCount;          // 桌面合成失效次数（仅用于日志限流）
 
     // Context menu checkable items
     private MenuItem? _toyYarnItem;
@@ -245,7 +247,58 @@ public partial class MainWindow : Window
         CrashLogger.LogMessage(
             "WebView2.ProcessFailed",
             $"Stage=ProcessFailed Kind={e.ProcessFailedKind} Reason={e.Reason} ExitCode={e.ExitCode}");
-        ShowFallbackUi("Cat on Duty (WV2 crashed)");
+
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (_isExiting)
+            {
+                return;
+            }
+
+            // 显卡进程崩了：WebView2 会自己重建 GPU 进程，画面不必藏。
+            // 2026-11-30 实测：GpuProcessExited(ExitCode=34) 之后 2.4 秒 DWM 合成失效，
+            // 原来在这里直接把 WebView 藏起来，等于猫再也不回来。
+            if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.GpuProcessExited)
+            {
+                CrashLogger.LogRuntime("WebView2 GPU 进程退出，等待自动重建，界面保持不变");
+                return;
+            }
+
+            // 渲染进程 / 浏览器进程崩了：先自己重载，连续失败两次才降级成文字提示。
+            _webViewFailureCount++;
+            if (_webViewFailureCount <= 2)
+            {
+                try
+                {
+                    FallbackBorder.Visibility = Visibility.Collapsed;
+                    WebView.Visibility = Visibility.Visible;
+                    WebView.Reload();
+                    CrashLogger.LogRuntime($"WebView2 重载（第 {_webViewFailureCount} 次）");
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    CrashLogger.LogException("WebView2.Reload", ex);
+                }
+            }
+
+            ShowFallbackUi("Cat on Duty (WV2 crashed)");
+        });
+    }
+
+    /// <summary>
+    /// 桌面合成被禁用（显卡崩溃 / 驱动重置 / 远程桌面接管）。
+    /// 由 App 层吞掉 WM_DWMCOMPOSITIONCHANGED 引发的 COMException 后回调这里，只做限流记录，
+    /// 避免每次合成变化都刷一行日志。
+    /// </summary>
+    public void NotifyDwmCompositionLost()
+    {
+        _dwmLossCount++;
+        if (_dwmLossCount <= 3 || _dwmLossCount % 50 == 0)
+        {
+            CrashLogger.LogRuntime(
+                $"桌面合成被禁用（第 {_dwmLossCount} 次）：已忽略 WM_DWMCOMPOSITIONCHANGED 异常，程序继续运行");
+        }
     }
 
     private void ShowFallbackUi(string text)
@@ -443,6 +496,7 @@ public partial class MainWindow : Window
 
         // Must be strictly idempotent and NEVER push "config" back on "ready" (avoids config-ready loop).
         _frontendReady = true;
+        _webViewFailureCount = 0;   // 页面真的跑起来了，崩溃计数清零
         if (!_initialSignalPushed)
         {
             _initialSignalPushed = true;
