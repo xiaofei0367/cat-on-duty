@@ -28,6 +28,19 @@ CONFIG_DIR = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")
 SHORTCUT_NAME = "Cat on Duty.url"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
+# --- 发布包获取 ---
+REPO = "xiaofei0367/cat-on-duty"
+BRANCH = "main"
+PAYLOAD_NAME = "CatOnDuty-v5.1-win-x64.zip"
+PAYLOAD_REL = "windows/release/" + PAYLOAD_NAME
+MIN_PAYLOAD_BYTES = 1_000_000
+
+# 技能包内置副本优先，其次 CDN，最后 GitHub 原始地址（国内 jsDelivr 通常更快）
+SOURCES = (
+    "https://cdn.jsdelivr.net/gh/{repo}@{branch}/{rel}",
+    "https://raw.githubusercontent.com/{repo}/{branch}/{rel}",
+)
+
 
 def log(msg: str) -> None:
     print(msg, flush=True)
@@ -53,6 +66,46 @@ def desktop_dir() -> Path:
     except Exception:
         pass
     return Path.home() / "Desktop"
+
+
+def bundled_payload() -> Path | None:
+    """技能包内置的安装包（payload/ 目录，随技能一起分发）。"""
+    skill_root = Path(__file__).resolve().parent.parent
+    for cand in (
+        skill_root / "payload" / PAYLOAD_NAME,
+        skill_root / "payload" / "CatOnDuty-win-x64.zip",
+    ):
+        if cand.is_file():
+            return cand
+    return None
+
+
+def download_payload(dest: Path, url_override: str | None = None) -> Path:
+    """从公开源拉安装包。全部失败就抛异常，绝不静默降级到「装作装好了」。"""
+    import urllib.request
+
+    urls = (
+        [url_override]
+        if url_override
+        else [tpl.format(repo=REPO, branch=BRANCH, rel=PAYLOAD_REL) for tpl in SOURCES]
+    )
+    last = None
+    for u in urls:
+        log("下载 %s" % u)
+        try:
+            req = urllib.request.Request(u, headers={"User-Agent": "cat-on-duty-installer"})
+            with urllib.request.urlopen(req, timeout=60) as r, open(dest, "wb") as f:
+                shutil.copyfileobj(r, f)
+            size = dest.stat().st_size
+            if size < MIN_PAYLOAD_BYTES:
+                raise IOError("只拿到 %d 字节，疑似被代理拦截" % size)
+            log("✔ 下载完成，%d 字节" % size)
+            return dest
+        except Exception as e:
+            last = e
+            log("  ✗ 失败：%s" % e)
+            dest.unlink(missing_ok=True)
+    raise RuntimeError("所有下载源均失败，最后错误：%s" % last)
 
 
 def locate_payload(root: Path) -> Path:
@@ -223,8 +276,9 @@ def main() -> int:
         return fail("本脚本只支持 Windows")
 
     ap = argparse.ArgumentParser(description="Cat on Duty 安装器")
-    ap.add_argument("--zip", help="发布包 zip 路径")
+    ap.add_argument("--zip", help="发布包 zip 路径（不传则用技能包内置副本，再不行自动下载）")
     ap.add_argument("--dir", help="已解压的目录")
+    ap.add_argument("--source-url", help="自定义下载地址，覆盖内置源列表")
     ap.add_argument("--autostart", action="store_true", help="写入开机自启")
     ap.add_argument("--no-shortcut", action="store_true", help="不建桌面入口")
     ap.add_argument("--uninstall", action="store_true", help="卸载")
@@ -235,12 +289,25 @@ def main() -> int:
         return uninstall(a.purge)
 
     src = a.zip or a.dir
-    if not src:
-        return fail("需要 --zip 或 --dir，或使用 --uninstall")
-    sp = Path(src).expanduser()
-    if not sp.exists():
-        return fail("路径不存在：%s" % sp)
-    return install_from(sp, a.autostart, a.no_shortcut)
+    dl_tmp = None
+    try:
+        if src:
+            sp = Path(src).expanduser()
+            if not sp.exists():
+                return fail("路径不存在：%s" % sp)
+        else:
+            sp = bundled_payload()
+            if sp is not None:
+                log("使用技能包内置安装包 %s" % sp)
+            else:
+                dl_tmp = Path(tempfile.mkdtemp(prefix="catonduty-dl-"))
+                sp = download_payload(dl_tmp / PAYLOAD_NAME, a.source_url)
+        return install_from(sp, a.autostart, a.no_shortcut)
+    except RuntimeError as e:
+        return fail(str(e))
+    finally:
+        if dl_tmp is not None:
+            shutil.rmtree(dl_tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,19 @@
+# 脚本必须保持 LF，否则 macOS 上会报 bad interpreter
+*.sh        text eol=lf
+*.py        text eol=lf
+*.swift     text eol=lf
+*.plist     text eol=lf
+
+# Windows 构建文件
+*.cs        text eol=crlf
+*.xaml      text eol=crlf
+*.csproj    text eol=crlf
+
+# 二进制，禁止任何换行转换
+*.png       binary
+*.jpg       binary
+*.ico       binary
+*.icns      binary
+*.zip       binary
+*.dll       binary
+*.exe       binary

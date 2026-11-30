@@ -1,6 +1,13 @@
 ---
 name: cat-on-duty
-description: Cat on Duty（桌面小猫挂件 / 原「工作灯」）的安装、启停与排障。Windows 11 上是一个无边框透明置顶悬浮窗，用一只奔跑 / 蹲坐 / 趴睡的猫表示本机 AI Agent 当前是干活中、刚完成、还是根本没开。当用户提到 工作灯、WorkBuddy 工作灯、cat on duty、桌面猫咪挂件、小猫挂件、桌面小挂件、装个工作灯、挂件不显示猫、猫不动了、猫一直在睡、猫卡住、托盘没有图标、开机自启工作灯、卸载小猫 时触发。
+display_name: 桌面小猫挂件
+display_name_en: Cat on Duty
+description: Cat on Duty 桌面小猫挂件（原「WorkBuddy 工作灯」）的安装、启停与排障。用一只奔跑／伸懒腰／蹲坐／趴睡的猫，实时显示本机 AI Agent 当前是干活中、刚完成、还是根本没启动。Windows 11/10 上是无边框透明置顶悬浮窗，macOS 上是直接住在顶部菜单栏的小猫。当用户提到 工作灯、WorkBuddy 工作灯、cat on duty、桌面猫咪挂件、小猫挂件、桌面小挂件、菜单栏小猫、装个工作灯、挂件不显示猫、猫不动了、猫一直在睡、猫卡住、托盘没有图标、菜单栏没有猫、开机自启工作灯、卸载小猫 时触发。
+description_zh: Cat on Duty 桌面小猫挂件（原「WorkBuddy 工作灯」）的安装、启停与排障。用一只奔跑／伸懒腰／蹲坐／趴睡的猫，实时显示本机 AI Agent 当前是干活中、刚完成、还是根本没启动。Windows 11/10 上是无边框透明置顶悬浮窗，macOS 上是直接住在顶部菜单栏的小猫。当用户提到 工作灯、WorkBuddy 工作灯、cat on duty、桌面猫咪挂件、小猫挂件、桌面小挂件、菜单栏小猫、装个工作灯、挂件不显示猫、猫不动了、猫一直在睡、猫卡住、托盘没有图标、菜单栏没有猫、开机自启工作灯、卸载小猫 时触发。
+description_en: Cat on Duty is a desktop status widget that shows whether your local AI agent is busy, just finished, or not running at all — using a single pixel-art cat that runs after a toy, stretches, sits, and falls asleep. On Windows 11/10 it is a borderless, click-through, always-on-top floating widget; on macOS it lives directly in the menu bar. Use when the user mentions a status lamp, desktop cat widget, menu bar cat, widget not showing, cat frozen, cat always sleeping, tray icon missing, autostart, or uninstalling the widget.
+version: 5.1.0
+author: xiaofei0367
+keywords: [工作灯, 状态灯, 桌面挂件, 小猫挂件, 菜单栏小猫, cat on duty, 摸鱼, AI 干活状态, 托盘图标]
 agent_created: true
 ---
 
@@ -8,67 +15,96 @@ agent_created: true
 
 ## 这是什么
 
-一个常驻桌面右下角的无边框、透明、置顶小窗，只干一件事：不用切回工作窗口，扫一眼就知道 AI Agent 还在不在干活。
+常驻屏幕边缘的一只猫，只干一件事：**不用切回工作窗口，扫一眼就知道 AI Agent 还在不在干活。**
 
 | 画面 | 含义 |
 |---|---|
 | 6 帧奔跑猫追毛线球（或小鱼干） | 正在干活：调工具、出 token |
-| 闪 3 下 → 蹲坐猫守玩具、每 3.2s 眨眼 | 这一轮刚完成，可以回去看结果了 |
-| 伸懒腰 2.6s → 蜷身趴睡、飘 z | 长时间没新任务（默认 3 分钟） |
+| 平稳减速 → 伸懒腰 2.6s → 蹲坐守玩具，每 3.2s 眨眼 | 这一轮刚完成，可以回去看结果了 |
+| 蹲坐久闲 → 朝左舒展弓背 2.6s → 蜷身趴睡、飘 z | 长时间没新任务（默认 180s，可配 15/60/180/300s） |
 | 趴睡 + 完全不动的玩具 | Agent 主进程根本没启动 |
 
 任意状态下出现新活动，立即唤醒回奔跑。
 
-## 边界（先确认再动手）
+## 平台边界（先确认再动手）
 
-- **平台**：v5.1 只有 **Windows 11/10 外壳**（WPF + WebView2）。macOS 侧仍是 v5.0 的 Swift 原生菜单栏版，两者不是同一套渲染代码，**不要拿 Windows 的文件去修 Mac**。
-- **依赖**：只需 .NET 8 Desktop Runtime + WebView2 Runtime（Win11 自带，Win10 需确认）。不需要 Node、不需要 SDK。
-- **不联网、不带设置窗口、不做语音**。改外观改前端 `dist/`，不要改 C# 外壳。
+| 平台 | 形态 | 安装方式 |
+|---|---|---|
+| Windows 11/10 | 无边框透明置顶悬浮窗，可拖拽、右键菜单、托盘入口 | 下载预编译 zip，一条命令装好 |
+| macOS 12+ | 直接住在顶部菜单栏（`NSStatusItem` 内嵌透明 `WKWebView`），无 Dock 图标，随菜单栏明暗自动切换白猫／黑猫 | 本地从源码一键编译 `.app` |
 
-## 判断原理（改装前必读，写错必误报）
+- **两端共用同一份渲染内核**（`dist/` 里的 React + Canvas + 五态状态机）。改外观、改动画、改精灵图，都只改 `src/` 后重新 `npm run build`，**不要动 C# 或 Swift 外壳**。
+- **依赖**：Windows 需 .NET 8 Desktop Runtime + WebView2 Runtime（Win11 自带 WebView2，Win10 需确认）；macOS 需 Xcode Command Line Tools。两者都不需要 SDK 才能运行。
+- **不联网、不上传、无账号、无设置窗口、无语音**。全部判定只依赖本机进程与本机会话日志。
 
-信号来自本机会话日志 `%USERPROFILE%\.workbuddy\projects\*\*.jsonl`，**不是 CPU、不是心跳**：
+## 判断原理（排障前必读，写错必误报）
+
+信号来自本机会话日志 `~/.workbuddy/projects/*/*.jsonl`，**不是 CPU、不是心跳、不是窗口焦点**：
 
 1. 遍历所有工作区子目录（目录名含中文与空格，必须用通配符，不能拼死路径），取全局 `LastWriteTime` 最新的一个 jsonl
-2. 只读尾部 64 KB，`FileShare.ReadWrite` 打开，**不锁文件**
+2. 只读尾部 64 KB，以共享读方式打开（Windows 用 `FileShare.ReadWrite`），**不锁文件、不改文件**
 3. 倒序找最后一条能解析的 JSON，按内容判态：
    - `type` 为 `function_call` / `function_call_result` / `reasoning_text` 或任何非 `message` → **忙**，且不参与收尾判定
    - `type=message` 且 `role=user` → **立即忙**
-   - `type=message` 且 `role=assistant` → 进冷静窗口（默认 4.0 s，限幅 1.5–8.0 s），窗口内出现新记录立刻回忙，窗口耗尽无记录 → 闪 → 蹲坐
+   - `type=message` 且 `role=assistant` → 进冷静窗口（默认 4.0s，限幅 1.5–8.0s），窗口内出现新记录立刻回忙，窗口耗尽无记录 → 收尾
 4. 找不到主进程 → 趴睡
 
-> **最容易踩的错**：写成「最近 N 秒有写入才算忙」。模型推理时会静默 30–80 秒不写文件，这种写法会在静默期误报完成，v2.3/v2.4 就是死在这里。默认值必须是「忙」，fail-closed。
+> **最容易踩的错**：写成「最近 N 秒有写入才算忙」。模型推理时会静默 30–80 秒不写文件，这种写法会在静默期误报完成。默认值必须是「忙」，fail-closed。
 
-进程判据用「存在任一 `WorkBuddy.exe`」，**不要试图区分主进程/渲染进程**（实测同时 11–13 个），也不要算进 `workbuddy-cua.exe` / `workbuddy-cu.exe` 两个旁支。
+进程判据用「存在任一主进程」——Windows 上 `WorkBuddy.exe`，macOS 上用 `proc_listallpids` / `proc_pidpath`。**不要试图区分主进程／渲染进程**（实测同时 11–13 个），也不要算进 `workbuddy-cua.exe` / `workbuddy-cu.exe` 两个旁支。
 
 ## 快速开始
 
-脚本都在 `scripts/`，用任意 Python 3.9+ 执行。优先用 `%USERPROFILE%\.workbuddy\binaries\python\envs\default\Scripts\python.exe`，系统自带的 `python` 可能不存在。
+脚本在 `scripts/`，用任意 Python 3.9+ 执行。Windows 上优先用 `%USERPROFILE%\.workbuddy\binaries\python\envs\default\Scripts\python.exe`，系统自带的 `python` 可能不存在。
 
-### 安装
+### Windows 安装
 
-没有现成 zip 时先从仓库下载（4.4 MB，需联网）：
-
-```bash
-curl -L -o "$TEMP/CatOnDuty-v5.1-win-x64.zip" \
-  https://raw.githubusercontent.com/xiaofei0367/cat-on-duty/feat/windows/windows/release/CatOnDuty-v5.1-win-x64.zip
-```
-
-然后：
+**方式 A（推荐）**：直接给 zip 让脚本装
 
 ```bash
-python scripts/install.py --zip <发布包 zip 路径>          # 从 zip 装
-python scripts/install.py --dir <已解压目录>               # 从目录装
-python scripts/install.py --zip <zip> --autostart          # 顺便写开机自启
+python scripts/install.py --zip <发布包 zip 路径>
 ```
 
-安装位置固定 `%LOCALAPPDATA%\CatOnDuty\`，做四件事：铺文件 → 校验 exe 与 `dist` → 建桌面入口 → 跑 `--selftest` 确认信号链路通。
+**方式 B**：让脚本自己去仓库下载（4.4 MB，需联网）
+
+```bash
+python scripts/install.py
+```
+
+下载源依次尝试 jsDelivr → GitHub raw，任一成功即继续。国内网络优先 jsDelivr。
+
+其他参数：
+
+```bash
+python scripts/install.py --dir <已解压目录>      # 从目录装
+python scripts/install.py --zip <zip> --autostart # 顺便写开机自启
+```
+
+安装位置固定 `%LOCALAPPDATA%\CatOnDuty\`，做四件事：铺文件 → 校验 exe 与 `dist/` → 建桌面入口 → 跑 `--selftest` 确认信号链路通。
+
+### macOS 安装
+
+macOS 端不提供预编译 `.app`（未签名二进制会被 Gatekeeper 拦截），由脚本引导本地编译：
+
+```bash
+bash scripts/install_mac.sh
+```
+
+脚本会依次：检查 Xcode Command Line Tools → 克隆／更新仓库 → `npm install && npm run build` → `bash macos/build_mac.sh` → `open` 出 `Cat on Duty.app` → 提示是否需要挪进 `/Applications`。
+
+也可以手动三步：
+
+```bash
+npm install && npm run build
+bash macos/build_mac.sh
+open "macos/build/Cat on Duty.app"
+```
 
 ### 诊断
 
 ```bash
-python scripts/diagnose.py              # 人读报告
-python scripts/diagnose.py --json       # 机器可读
+python scripts/diagnose.py          # 人读报告
+python scripts/diagnose.py --json   # 机器可读
 ```
 
 覆盖：进程数、窗口是否真的可见（含矩形）、WebView2 是否装、`runtime.log` 尾部、`crash.log` 有无新异常、jsonl 是否可读、最新一条记录的判态结果。
@@ -80,19 +116,30 @@ python scripts/install.py --uninstall          # 删程序与桌面入口
 python scripts/install.py --uninstall --purge  # 连配置一起删
 ```
 
+macOS 卸载：`rm -rf "/Applications/Cat on Duty.app"`，配置在 `~/Library/Application Support/CatOnDuty/`。
+
 ## 已知坑（按踩坑频率排序）
 
 1. **窗口「存在但看不见」**：`AllowsTransparency=True` 会给窗口加 `WS_EX_LAYERED`，而 WebView2 是 `HwndHost` 子窗口，DWM 不会把子窗口画进 layered 顶层窗。表现为 `GetWindowRect` 有值、`IsWindowVisible=True`、屏幕上什么都没有。修法是 `WindowChrome` + `DwmExtendFrameIntoClientArea`，`AllowsTransparency=False`。**不要试图用「把窗口调不透明」绕过，那是另一个 bug。**
 2. **单文件发布必崩**：`-p:PublishSingleFile=true` 与 WebView2 的 native loader 不兼容。必须普通目录发布，产物要有 `WebView2Loader.dll` 与 `runtimes/win-x64/native/`。
-3. **参数名不一致**：URL 查询参数叫 `sleepAfter`，config 下发叫 `sleepAfterSec`。写错静默失效，不报错。
+3. **参数名不一致**：URL 查询参数叫 `sleepAfter`，config 下发叫 `sleepAfterSec`。写错静默失效，不报错。macOS 与 Windows 两端都遵守这条。
 4. **`ready` 消息会重发**：前端每次 config 变更都重发 `ready`。外壳若「收到 ready 就回推 config」会死循环，必须幂等。
 5. **桌面图标换不掉**：资源管理器缓存的是「快捷方式路径 + 时间戳 → 图标」的映射，与被引用 `.ico` 的内容无关。原地覆盖 `.ico` 无效，必须**换图标文件名**或重建快捷方式，再 `ie4uinit.exe -show`。
 6. **多屏 + 高 DPI 坐标漂移**：窗口坐标存的是 DIP，副屏高缩放时会被 clamp 到另一块屏。拖回来一次能记住，重装或换屏会再犯。
-7. **托盘图标不做动画**：Windows 通知区对图标替换有约 1 Hz 的系统级节流，实测走不通。托盘只做入口（显示/隐藏/退出）。
-8. **托盘图标默认进折叠区**：Win11 新装应用的通知区图标默认不常显，这是系统行为，程序控制不了，只能让用户手动拖出来。
+7. **托盘图标不做动画**：Windows 通知区对图标替换有约 1 Hz 的系统级节流，实测走不通。托盘只做入口（显示／隐藏／退出）。
+8. **托盘图标默认进折叠区**：Win11 新装应用的通知区图标默认不常显，这是系统行为，程序控制不了，只能让用户手动拖出来。**不要误判成安装失败**——先用诊断脚本确认进程与窗口都在。
 9. **一次只能有一个实例**：主程序有命名 Mutex 保护，第二次启动会激活已有窗口后自行退出。`--selftest` 与 `--allow-multi` 不受限制。
+10. **macOS 菜单栏宽度会变**：奔跑态 `60pt`（56×18pt 画布），蹲坐／趴睡缩到 `42pt`（38×18pt）。这是设计行为，不是抖动。
 
 更细的排障路径见 `references/troubleshooting.md`；外壳与前端之间的消息协议见 `references/protocol.md`。
+
+## 隐私与权限
+
+- **读取**：`~/.workbuddy/projects/*/*.jsonl` 的**尾部 64 KB**（只读、不锁、不改），以及「本机是否存在 WorkBuddy 进程」。
+- **不读取**：会话的完整内容不会被加载；正文只用于判定 `type` / `role` / token 计数三类字段。
+- **不上传**：无任何网络请求，无遥测，无账号体系。
+- **写入**：仅安装目录、配置目录、桌面入口，以及（可选）开机自启注册表项 `HKCU\...\Run`（macOS 为 LaunchAgent）。
+- **卸载**：`install.py --uninstall --purge` 会清干净上述全部位置。
 
 ## 交付口径
 
