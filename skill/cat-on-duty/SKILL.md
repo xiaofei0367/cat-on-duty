@@ -1,17 +1,17 @@
 ---
 name: cat-on-duty
-display_name: 桌面小猫挂件
+display_name: 桌宠小猫挂件
 display_name_en: Cat on Duty
-description: Cat on Duty 桌面小猫挂件（原「WorkBuddy 工作灯」）的安装、启停与排障。用一只奔跑／伸懒腰／蹲坐／趴睡的猫，实时显示本机 AI Agent 当前是干活中、刚完成、还是根本没启动。Windows 11/10 上是无边框透明置顶悬浮窗，macOS 上是直接住在顶部菜单栏的小猫。当用户提到 工作灯、WorkBuddy 工作灯、cat on duty、桌面猫咪挂件、小猫挂件、桌面小挂件、菜单栏小猫、装个工作灯、挂件不显示猫、猫不动了、猫一直在睡、猫卡住、托盘没有图标、菜单栏没有猫、开机自启工作灯、卸载小猫 时触发。
-description_zh: Cat on Duty 桌面小猫挂件（原「WorkBuddy 工作灯」）的安装、启停与排障。用一只奔跑／伸懒腰／蹲坐／趴睡的猫，实时显示本机 AI Agent 当前是干活中、刚完成、还是根本没启动。Windows 11/10 上是无边框透明置顶悬浮窗，macOS 上是直接住在顶部菜单栏的小猫。当用户提到 工作灯、WorkBuddy 工作灯、cat on duty、桌面猫咪挂件、小猫挂件、桌面小挂件、菜单栏小猫、装个工作灯、挂件不显示猫、猫不动了、猫一直在睡、猫卡住、托盘没有图标、菜单栏没有猫、开机自启工作灯、卸载小猫 时触发。
-description_en: Cat on Duty is a desktop status widget that shows whether your local AI agent is busy, just finished, or not running at all — using a single pixel-art cat that runs after a toy, stretches, sits, and falls asleep. On Windows 11/10 it is a borderless, click-through, always-on-top floating widget; on macOS it lives directly in the menu bar. Use when the user mentions a status lamp, desktop cat widget, menu bar cat, widget not showing, cat frozen, cat always sleeping, tray icon missing, autostart, or uninstalling the widget.
+description: Cat on Duty —— 搭配 WorkBuddy 使用的安装、启停与排障。WorkBuddy 干活的时候，一只常驻屏幕或菜单栏的小猫陪你发呆，替你盯住它的状态：追毛线球＝正在干活，伸懒腰＝这轮刚完成，趴睡＝没在跑。基于本机会话日志判定，不靠 CPU 占用率，全程不联网、不上传。Windows 11/10 为透明置顶悬浮窗，macOS 上直接住在顶部菜单栏。当用户提到 工作灯、WorkBuddy 工作灯、cat on duty、桌宠、桌宠小猫、小猫挂件、桌面挂件、桌面小猫、菜单栏小猫、托盘小猫、装个挂件、挂件不显示猫、猫不动了、猫一直在睡、猫卡住、托盘没有图标、菜单栏没有猫、开机自启、卸载小猫 时触发。
+description_zh: Cat on Duty —— 搭配 WorkBuddy 使用的安装、启停与排障。WorkBuddy 干活的时候，一只常驻屏幕或菜单栏的小猫陪你发呆，替你盯住它的状态：追毛线球＝正在干活，伸懒腰＝这轮刚完成，趴睡＝没在跑。基于本机会话日志判定，不靠 CPU 占用率，全程不联网、不上传。Windows 11/10 为透明置顶悬浮窗，macOS 上直接住在顶部菜单栏。
+description_en: Cat on Duty is a desktop-pet cat widget for WorkBuddy — it installs, starts, stops and troubleshoots itself. While WorkBuddy works, a cat sits on your screen or in the menu bar and keeps an eye on things — chasing a ball of yarn means working, stretching means this round just finished, sleeping means nothing is running. State is derived from local session logs, never from CPU usage; no network, no upload. On Windows 11/10 it is a borderless always-on-top floating widget; on macOS it lives in the menu bar. Use when the user mentions a status lamp, desktop pet, cat widget, menu bar cat, widget not showing, cat frozen, cat always sleeping, tray icon missing, autostart, or uninstalling the widget.
 version: 5.1.0
 author: xiaofei0367
-keywords: [工作灯, 状态灯, 桌面挂件, 小猫挂件, 菜单栏小猫, cat on duty, 摸鱼, AI 干活状态, 托盘图标]
+keywords: [桌宠, 桌宠小猫, 小猫挂件, 桌面挂件, 桌面小猫, 菜单栏小猫, 工作灯, 状态灯, AI 干活状态, cat on duty, 摸鱼, 托盘图标]
 agent_created: true
 ---
 
-# Cat on Duty · 桌面小猫挂件
+# Cat on Duty · 桌宠小猫挂件
 
 ## 这是什么
 
