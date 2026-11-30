@@ -78,7 +78,10 @@ python scripts/install.py
 ```bash
 python scripts/install.py --dir <已解压目录>      # 从目录装
 python scripts/install.py --zip <zip> --autostart # 顺便写开机自启
+python scripts/install.py --skip-preflight        # 确认依赖已装但检测误判时跳过检查
 ```
+
+安装前会硬检查 **.NET 8 Desktop Runtime** 和 **WebView2 Runtime**——本程序是 framework-dependent 发布，不自带运行时，缺任一双击就是闪退或白屏。缺了会直接报错并给出下载地址，**不会静默装一半**。
 
 安装位置固定 `%LOCALAPPDATA%\CatOnDuty\`，做四件事：铺文件 → 校验 exe 与 `dist/` → 建桌面入口 → 跑 `--selftest` 确认信号链路通。
 

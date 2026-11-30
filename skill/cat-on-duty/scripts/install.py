@@ -142,7 +142,59 @@ def verify(payload: Path) -> list[str]:
     return problems
 
 
-def install_from(src: Path, autostart: bool, no_shortcut: bool) -> int:
+def _has_dotnet_desktop(major: int) -> bool:
+    """framework-dependent 发布要求本机有 .NET Desktop Runtime。"""
+    for env in ("ProgramFiles", "ProgramFiles(x86)"):
+        base = os.environ.get(env)
+        if not base:
+            continue
+        d = Path(base) / "dotnet" / "shared" / "Microsoft.WindowsDesktop.App"
+        if not d.is_dir():
+            continue
+        for v in d.iterdir():
+            try:
+                if int(str(v.name).split(".")[0]) >= major:
+                    return True
+            except (ValueError, IndexError):
+                continue
+    return False
+
+
+def _webview2_version() -> str | None:
+    import winreg
+
+    guid = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+    paths = (
+        "SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\" + guid,
+        "SOFTWARE\\Microsoft\\EdgeUpdate\\Clients\\" + guid,
+    )
+    for p in paths:
+        for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+            try:
+                with winreg.OpenKey(hive, p) as k:
+                    return winreg.QueryValueEx(k, "pv")[0]
+            except OSError:
+                continue
+    return None
+
+
+def preflight() -> list[str]:
+    """装前硬检查：这两个缺任一，装完双击就是闪退或白屏，不如当场说清楚。"""
+    problems = []
+    if not _has_dotnet_desktop(8):
+        problems.append(
+            "缺 .NET 8 Desktop Runtime。到 https://dotnet.microsoft.com/download/dotnet/8.0 "
+            "下载「.NET Desktop Runtime 8.x」x64 安装后重跑；本程序是 framework-dependent 发布，不自带运行时"
+        )
+    if _webview2_version() is None:
+        problems.append(
+            "缺 Microsoft Edge WebView2 Runtime。Win11 自带、Win10 常缺；"
+            "到 https://developer.microsoft.com/microsoft-edge/webview2/ 下载 Evergreen Bootstrapper"
+        )
+    return problems
+
+
+def install_from(src: Path, autostart: bool, no_shortcut: bool, skip_preflight: bool = False) -> int:
     tmp = None
     try:
         if src.is_file() and src.suffix.lower() == ".zip":
@@ -161,6 +213,15 @@ def install_from(src: Path, autostart: bool, no_shortcut: bool) -> int:
             for p in problems:
                 log("  ✗ " + p)
             return fail("发布包不完整，已中止（未改动现有安装）")
+
+        if not skip_preflight:
+            missing = preflight()
+            if missing:
+                for p in missing:
+                    log("  ✗ " + p)
+                log("  确认真机已具备但检测误判时，可加 --skip-preflight 跳过本检查")
+                return fail("前置依赖未满足，已中止（未改动现有安装）")
+            log("✔ .NET 8 Desktop Runtime 与 WebView2 已就绪")
 
         # 先杀进程，否则文件被占用
         subprocess.run(["taskkill", "/F", "/IM", "CatOnDuty.exe"],
@@ -283,6 +344,8 @@ def main() -> int:
     ap.add_argument("--no-shortcut", action="store_true", help="不建桌面入口")
     ap.add_argument("--uninstall", action="store_true", help="卸载")
     ap.add_argument("--purge", action="store_true", help="卸载时连配置一起删")
+    ap.add_argument("--skip-preflight", action="store_true",
+                    help="跳过 .NET 8 / WebView2 前置检查（确认已装但检测误判时用）")
     a = ap.parse_args()
 
     if a.uninstall:
@@ -302,7 +365,7 @@ def main() -> int:
             else:
                 dl_tmp = Path(tempfile.mkdtemp(prefix="catonduty-dl-"))
                 sp = download_payload(dl_tmp / PAYLOAD_NAME, a.source_url)
-        return install_from(sp, a.autostart, a.no_shortcut)
+        return install_from(sp, a.autostart, a.no_shortcut, a.skip_preflight)
     except RuntimeError as e:
         return fail(str(e))
     finally:
