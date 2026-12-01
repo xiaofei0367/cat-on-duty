@@ -5,7 +5,7 @@ display_name_en: Cat on Duty
 description: Cat on Duty —— 搭配 WorkBuddy 使用的安装、启停与排障。WorkBuddy 干活的时候，一只常驻屏幕或菜单栏的小猫陪你发呆，替你盯住它的状态：追毛线球＝正在干活，伸懒腰＝这轮刚完成，趴睡＝没在跑。基于本机会话日志判定，不靠 CPU 占用率，全程不联网、不上传。Windows 11/10 为透明置顶悬浮窗，macOS 上直接住在顶部菜单栏。当用户提到 工作灯、WorkBuddy 工作灯、cat on duty、桌宠、桌宠小猫、小猫挂件、桌面挂件、桌面小猫、菜单栏小猫、托盘小猫、装个挂件、挂件不显示猫、猫不动了、猫一直在睡、猫卡住、托盘没有图标、菜单栏没有猫、开机自启、卸载小猫 时触发。
 description_zh: Cat on Duty —— 搭配 WorkBuddy 使用的安装、启停与排障。WorkBuddy 干活的时候，一只常驻屏幕或菜单栏的小猫陪你发呆，替你盯住它的状态：追毛线球＝正在干活，伸懒腰＝这轮刚完成，趴睡＝没在跑。基于本机会话日志判定，不靠 CPU 占用率，全程不联网、不上传。Windows 11/10 为透明置顶悬浮窗，macOS 上直接住在顶部菜单栏。
 description_en: Cat on Duty is a desktop-pet cat widget for WorkBuddy — it installs, starts, stops and troubleshoots itself. While WorkBuddy works, a cat sits on your screen or in the menu bar and keeps an eye on things — chasing a ball of yarn means working, stretching means this round just finished, sleeping means nothing is running. State is derived from local session logs, never from CPU usage; no network, no upload. On Windows 11/10 it is a borderless always-on-top floating widget; on macOS it lives in the menu bar. Use when the user mentions a status lamp, desktop pet, cat widget, menu bar cat, widget not showing, cat frozen, cat always sleeping, tray icon missing, autostart, or uninstalling the widget.
-version: 5.1.0
+version: 5.2.2
 author: xiaofei0367
 keywords: [桌宠, 桌宠小猫, 小猫挂件, 桌面挂件, 桌面小猫, 菜单栏小猫, 工作灯, 状态灯, AI 干活状态, cat on duty, 摸鱼, 托盘图标]
 agent_created: true

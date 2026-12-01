@@ -31,7 +31,7 @@ RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 # --- 发布包获取 ---
 REPO = "xiaofei0367/cat-on-duty"
 BRANCH = "main"
-PAYLOAD_NAME = "CatOnDuty-v5.1-win-x64.zip"
+PAYLOAD_NAME = "CatOnDuty-v5.2.2-win-x64.zip"
 PAYLOAD_REL = "windows/release/" + PAYLOAD_NAME
 MIN_PAYLOAD_BYTES = 1_000_000
 

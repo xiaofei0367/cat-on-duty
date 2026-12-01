@@ -29,7 +29,7 @@ PAYLOAD_SRC = (
     Path(__file__).resolve().parent.parent
     / "windows"
     / "release"
-    / "CatOnDuty-v5.1-win-x64.zip"
+    / "CatOnDuty-v5.2.2-win-x64.zip"
 )
 
 REQUIRED_FIELDS = (
