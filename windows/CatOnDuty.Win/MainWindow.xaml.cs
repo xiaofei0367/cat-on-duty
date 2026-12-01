@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     private bool _frontendReady;
     private bool _initialSignalPushed;
     private bool _isExiting;
+    private bool _isCheckingUpdates;
     private int _webViewFailureCount;   // WebView2 渲染/浏览器进程连续崩溃次数
     private int _dwmLossCount;          // 桌面合成失效次数（仅用于日志限流）
     private volatile ProbeResult? _latestProbe;
@@ -344,6 +345,7 @@ public partial class MainWindow : Window
             _trayIcon.ToggleVisibilityRequested += () => Dispatcher.Invoke(ToggleWindowVisibility);
             _trayIcon.ResetPositionRequested += () => Dispatcher.Invoke(ResetPositionToBottomRight);
             _trayIcon.AutoStartToggled += enabled => Dispatcher.Invoke(() => ApplyAutoStart(enabled));
+            _trayIcon.CheckUpdatesRequested += () => Dispatcher.Invoke(() => _ = CheckForUpdatesAsync());
             _trayIcon.ExitRequested += () => Dispatcher.Invoke(ExitApplication);
         }
         catch (Exception ex)
@@ -722,6 +724,11 @@ public partial class MainWindow : Window
 
         menu.Items.Add(new Separator());
 
+        // 检查更新
+        var checkUpdateItem = new MenuItem { Header = "检查更新…" };
+        checkUpdateItem.Click += (_, _) => _ = CheckForUpdatesAsync();
+        menu.Items.Add(checkUpdateItem);
+
         // 退出
         var exitItem = new MenuItem { Header = "退出" };
         exitItem.Click += (_, _) => ExitApplication();
@@ -797,6 +804,82 @@ public partial class MainWindow : Window
     {
         AutoStartManager.SetEnabled(enable);
         SyncMenuChecks();
+    }
+
+    private async Task CheckForUpdatesAsync()
+    {
+        if (_isCheckingUpdates)
+        {
+            return;
+        }
+
+        _isCheckingUpdates = true;
+        try
+        {
+            var result = await UpdateChecker.CheckAsync();
+            if (_isExiting)
+            {
+                return;
+            }
+
+            if (result.Status == UpdateCheckStatus.UpToDate)
+            {
+                MessageBox.Show(
+                    $"当前已是最新版本 v{result.CurrentVersion}，无需更新。",
+                    "Cat on Duty · 检查更新",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            else if (result.Status == UpdateCheckStatus.UpdateAvailable)
+            {
+                var choice = MessageBox.Show(
+                    $"发现新版本 v{result.LatestVersion}（当前 v{result.CurrentVersion}）！\n\n点击「是」将复制升级口令到剪贴板（直接粘贴给 WorkBuddy 即可自动升级），并打开 GitHub 仓库查看。",
+                    "Cat on Duty · 发现新版本",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Information);
+
+                if (choice == MessageBoxResult.Yes)
+                {
+                    try
+                    {
+                        Clipboard.SetText(UpdateChecker.WorkBuddyUpdatePrompt);
+                    }
+                    catch
+                    {
+                        // Ignore clipboard lock errors
+                    }
+
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo
+                        {
+                            FileName = result.ReleaseUrl,
+                            UseShellExecute = true
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        CrashLogger.LogException("OpenUpdateUrl", ex);
+                    }
+                }
+            }
+            else
+            {
+                MessageBox.Show(
+                    result.ErrorMessage ?? "暂时无法连接到 GitHub，请稍后再试。",
+                    "Cat on Duty · 检查更新",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.LogException("CheckForUpdatesAsync", ex);
+        }
+        finally
+        {
+            _isCheckingUpdates = false;
+        }
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)

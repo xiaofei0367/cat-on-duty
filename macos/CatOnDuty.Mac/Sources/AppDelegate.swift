@@ -194,6 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, MenuBa
 
         m.addItem(.separator())
 
+        m.addItem(makeItem("检查更新…", action: #selector(handleCheckForUpdates(_:))))
         m.addItem(makeItem("退出 Cat on Duty", action: #selector(handleQuit(_:)), key: "q"))
 
         menu = m
@@ -284,6 +285,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, MenuBa
         menuBarCat?.triggerStretch(target: "sleep")
     }
 
+    @objc private func handleCheckForUpdates(_ sender: NSMenuItem) {
+        checkForUpdatesManually()
+    }
+
     @objc private func handleQuit(_ sender: NSMenuItem) {
         NSApp.terminate(nil)
     }
@@ -320,6 +325,152 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, MenuBa
     func menuBarCat(_ controller: MenuBarCatController, didSyncPetProfile payload: [String: Any]) {
         petStore.save(payloadDict: payload)
         refreshTooltip()
+    }
+
+    // MARK: - Lightweight Manual Update Check (On-Demand Only)
+
+    private var isCheckingUpdates = false
+
+    private func checkForUpdatesManually() {
+        guard !isCheckingUpdates else { return }
+        isCheckingUpdates = true
+
+        let currentRaw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "5.2.0"
+        let currentDisplay = Self.formatDisplayVersion(currentRaw)
+        let repoURL = "https://github.com/xiaofei0367/cat-on-duty"
+        let workBuddyPrompt = "帮我把电脑上的 Cat on Duty 从 \(repoURL) 拉取最新代码更新到最新版本，并重新编译启动。"
+
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 6
+        config.timeoutIntervalForResource = 6
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        let session = URLSession(configuration: config)
+
+        func finishOnMain(_ block: @escaping () -> Void) {
+            DispatchQueue.main.async { [weak self] in
+                self?.isCheckingUpdates = false
+                block()
+            }
+        }
+
+        func presentResult(latestRaw: String, releaseURLString: String) {
+            let latestDisplay = Self.formatDisplayVersion(latestRaw)
+            let isNewer = Self.compareVersions(latestRaw, currentRaw) > 0
+
+            finishOnMain {
+                NSApp.activate(ignoringOtherApps: true)
+                let alert = NSAlert()
+                if isNewer {
+                    alert.alertStyle = .informational
+                    alert.messageText = "发现新版本 v\(latestDisplay)（当前 v\(currentDisplay)）"
+                    alert.informativeText = "可打开 GitHub 查看最新版本，或复制升级口令直接发给 WorkBuddy 帮你自动更新。"
+                    alert.addButton(withTitle: "复制 WorkBuddy 升级口令")
+                    alert.addButton(withTitle: "打开 GitHub")
+                    alert.addButton(withTitle: "稍后")
+                    let response = alert.runModal()
+                    if response == .alertFirstButtonReturn {
+                        let pb = NSPasteboard.general
+                        pb.clearContents()
+                        pb.setString(workBuddyPrompt, forType: .string)
+                    } else if response == .alertSecondButtonReturn,
+                              let url = URL(string: releaseURLString) {
+                        NSWorkspace.shared.open(url)
+                    }
+                } else {
+                    alert.alertStyle = .informational
+                    alert.messageText = "当前已是最新版本 v\(currentDisplay)"
+                    alert.informativeText = "你正在使用的是 GitHub 上的最新版，无需更新。"
+                    alert.addButton(withTitle: "好")
+                    alert.runModal()
+                }
+            }
+        }
+
+        func presentError() {
+            finishOnMain {
+                NSApp.activate(ignoringOtherApps: true)
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = "暂时无法检查更新"
+                alert.informativeText = "无法连接到 GitHub，请检查网络后重试，或手动打开仓库查看。"
+                alert.addButton(withTitle: "好")
+                alert.addButton(withTitle: "打开 GitHub")
+                if alert.runModal() == .alertSecondButtonReturn,
+                   let url = URL(string: repoURL) {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+        }
+
+        func checkFallbackReleaseAPI() {
+            guard let relURL = URL(string: "https://api.github.com/repos/xiaofei0367/cat-on-duty/releases/latest") else {
+                presentError()
+                return
+            }
+            var req = URLRequest(url: relURL)
+            req.setValue("CatOnDuty-Mac/5.2", forHTTPHeaderField: "User-Agent")
+            session.dataTask(with: req) { data, response, _ in
+                if let http = response as? HTTPURLResponse,
+                   (200..<300).contains(http.statusCode),
+                   let data = data,
+                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let tag = obj["tag_name"] as? String,
+                   !tag.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    let htmlURL = (obj["html_url"] as? String) ?? repoURL
+                    presentResult(latestRaw: tag, releaseURLString: htmlURL)
+                } else {
+                    presentError()
+                }
+            }.resume()
+        }
+
+        guard let pkgURL = URL(string: "https://raw.githubusercontent.com/xiaofei0367/cat-on-duty/main/package.json") else {
+            checkFallbackReleaseAPI()
+            return
+        }
+        var req = URLRequest(url: pkgURL)
+        req.setValue("CatOnDuty-Mac/5.2", forHTTPHeaderField: "User-Agent")
+        session.dataTask(with: req) { data, response, _ in
+            if let http = response as? HTTPURLResponse,
+               (200..<300).contains(http.statusCode),
+               let data = data,
+               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let version = obj["version"] as? String,
+               !version.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                presentResult(latestRaw: version, releaseURLString: repoURL)
+            } else {
+                checkFallbackReleaseAPI()
+            }
+        }.resume()
+    }
+
+    private static func parseVersion(_ raw: String) -> (Int, Int, Int) {
+        var cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleaned.hasPrefix("v") || cleaned.hasPrefix("V") {
+            cleaned.removeFirst()
+        }
+        if let dash = cleaned.firstIndex(of: "-") {
+            cleaned = String(cleaned[..<dash])
+        }
+        let parts = cleaned.split(separator: ".").map { max(0, Int($0) ?? 0) }
+        return (
+            parts.count > 0 ? parts[0] : 0,
+            parts.count > 1 ? parts[1] : 0,
+            parts.count > 2 ? parts[2] : 0
+        )
+    }
+
+    private static func compareVersions(_ a: String, _ b: String) -> Int {
+        let pa = parseVersion(a)
+        let pb = parseVersion(b)
+        if pa.0 != pb.0 { return pa.0 - pb.0 }
+        if pa.1 != pb.1 { return pa.1 - pb.1 }
+        return pa.2 - pb.2
+    }
+
+    private static func formatDisplayVersion(_ raw: String) -> String {
+        let p = parseVersion(raw)
+        return p.2 > 0 ? "\(p.0).\(p.1).\(p.2)" : "\(p.0).\(p.1)"
     }
 
     // MARK: - Error Alert

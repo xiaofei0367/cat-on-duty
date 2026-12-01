@@ -16,6 +16,7 @@ public sealed class TrayIconManager : IDisposable
     public event Action? ToggleVisibilityRequested;
     public event Action? ResetPositionRequested;
     public event Action<bool>? AutoStartToggled;
+    public event Action? CheckUpdatesRequested;
     public event Action? ExitRequested;
 
     public TrayIconManager(string distPath, bool initialAutoStart)
@@ -42,6 +43,10 @@ public sealed class TrayIconManager : IDisposable
         _menu.Items.Add(_autoStartItem);
 
         _menu.Items.Add(new WinForms.ToolStripSeparator());
+
+        var checkUpdateItem = new WinForms.ToolStripMenuItem("检查更新…");
+        checkUpdateItem.Click += (_, _) => CheckUpdatesRequested?.Invoke();
+        _menu.Items.Add(checkUpdateItem);
 
         var exitItem = new WinForms.ToolStripMenuItem("退出");
         exitItem.Click += (_, _) => ExitRequested?.Invoke();

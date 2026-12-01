@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { AppWindow, Heart, Monitor, Palette, Sparkles } from 'lucide-react';
+import { AppWindow, Heart, Monitor, Palette, RefreshCw, Sparkles } from 'lucide-react';
 import {
   APP_VERSION,
   PlatformPreview,
@@ -14,6 +14,7 @@ import { PromoStudio } from './components/PromoStudio';
 import { DesktopWidgetView } from './components/DesktopWidgetView';
 import { LogoStudio } from './components/LogoStudio';
 import { PetGrowthPanel } from './components/PetGrowthPanel';
+import { UpdateCheckModal } from './components/UpdateCheckModal';
 
 type AppTab = 'simulator' | 'growth' | 'promo' | 'logos';
 
@@ -66,6 +67,7 @@ const SimulatorApp: React.FC = () => {
   const [activeTab, setActiveTab] = useState<AppTab>('simulator');
   const [platform, setPlatform] = useState<PlatformPreview>('windows');
   const [winConfig, setWinConfig] = useState<WinWidgetConfig>(loadWinConfig);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
 
   const updateWinConfig = useCallback((patch: Partial<WinWidgetConfig>) => {
     setWinConfig((prev) => {
@@ -145,6 +147,14 @@ const SimulatorApp: React.FC = () => {
                 <span className="font-mono text-xs text-zinc-400 tabular-nums">
                   v{APP_VERSION}
                 </span>
+                <button
+                  type="button"
+                  onClick={() => setUpdateModalOpen(true)}
+                  className="inline-flex items-center gap-1 rounded-md border border-zinc-700/80 bg-zinc-900 px-2 py-0.5 text-[11px] font-medium text-zinc-300 transition hover:border-emerald-500/40 hover:bg-zinc-800 hover:text-emerald-300 whitespace-nowrap"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  <span>检查更新</span>
+                </button>
               </div>
               <p className="text-xs text-zinc-400">
                 WorkBuddy 桌面小猫状态灯 — 经典剪影 · 奶牛猫 · 大橘 · 三花 4 款逐帧精修花色与丝滑伸懒腰
@@ -340,6 +350,11 @@ const SimulatorApp: React.FC = () => {
           <LogoStudio />
         )}
       </div>
+
+      <UpdateCheckModal
+        open={updateModalOpen}
+        onClose={() => setUpdateModalOpen(false)}
+      />
     </div>
   );
 };
