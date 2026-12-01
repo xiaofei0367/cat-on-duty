@@ -3,6 +3,8 @@ import {
   BUSY_W,
   CatState,
   IDLE_W,
+  PET_DEFAULT_WEIGHT_KG,
+  PetBodyMorph,
   SLEEP_W,
   STRETCH_DURATION_SEC,
   STRETCH_W,
@@ -25,6 +27,14 @@ import {
   STRETCH_SPRITE_W,
   stretchToyPlacement,
 } from './stretchSprites';
+import { computeBodyMorph } from './petGrowthEngine';
+import { drawOriginalStyledSprite } from './petBodyRenderer';
+
+export const DEFAULT_BODY_MORPH: PetBodyMorph = computeBodyMorph(
+  PET_DEFAULT_WEIGHT_KG,
+  true,
+  'classic'
+);
 
 export interface SpriteBank {
   run: HTMLImageElement[];
@@ -88,7 +98,7 @@ export function loadSpriteBank(): Promise<SpriteBank> {
   return cachedBankPromise;
 }
 
-export function widthForState(state: CatState): number {
+export function widthForState(state: CatState, _morph?: PetBodyMorph): number {
   switch (state) {
     case 'busy':
       return BUSY_W;
@@ -100,6 +110,10 @@ export function widthForState(state: CatState): number {
     case 'sleep':
       return SLEEP_W;
   }
+}
+
+function isPlainClassicMorph(morph?: PetBodyMorph): boolean {
+  return !morph || morph.breed === 'classic';
 }
 
 function foregroundColor(dark: boolean, alpha = 1.0): string {
@@ -205,10 +219,7 @@ function lerp(a: number, b: number, u: number): number {
 }
 
 /**
- * Renders the running chase frame. When `settle` (0..1) rises during the final
- * deceleration beat before `stretchToSit`, the running cat smoothly brakes directly into
- * `cat_run_0` at x = 1.5 with the toy rolling right to x = 29.0 in front of its paws,
- * ready to flow straight into the bow stretch (NO sitting upright in between!).
+ * Renders the running chase frame using 100% original lively gallop sprites & timing.
  */
 export function renderChaseFrame(
   ctx: CanvasRenderingContext2D,
@@ -218,17 +229,20 @@ export function renderChaseFrame(
   toy: ToyType,
   time: number,
   frame: number,
-  settle = 0
+  settle = 0,
+  morph?: PetBodyMorph
 ) {
   const s = smoothstep(settle);
+  const canvasW = widthForState('busy', morph);
+  const plain = isPlainClassicMorph(morph);
 
   ctx.save();
   ctx.scale(scale, scale);
-  ctx.clearRect(0, 0, BUSY_W, BAR_H);
+  ctx.clearRect(0, 0, canvasW, BAR_H);
 
   const fg = foregroundColor(dark);
 
-  // 2 speed lines behind feet — fade out smoothly during deceleration settle
+  // Subtle speed lines behind feet (100% original feel)
   const lineAlpha = 0.37 * (1 - smoothstep(s / 0.55));
   if (lineAlpha > 0.01) {
     ctx.save();
@@ -247,15 +261,35 @@ export function renderChaseFrame(
     ctx.restore();
   }
 
-  // Running cat (24 x 18 pt) smoothly brakes to x = 1.5 and settles onto cat_run_0 (side-profile lunge!)
+  // 100% original lively bouncy chase motion
   const sway = Math.sin(time * 2.2) * 1.1;
   const chaseCatX = 5.0 + sway;
+  const activeFrameIdx = bank.run.length > 0 ? frame % bank.run.length : 0;
   const chaseCatBob = Math.abs(Math.sin((frame * Math.PI) / 3.0)) * 0.75;
-  const catImg = bank.run.length > 0 ? bank.run[frame % bank.run.length] : null;
+
+  const catImg = bank.run.length > 0 ? bank.run[activeFrameIdx] : null;
   const run0Img = bank.run.length > 0 ? bank.run[0] : null;
 
+  const drawRunSprite = (
+    img: HTMLImageElement | null,
+    idx: number,
+    x: number,
+    y: number,
+    opacity: number
+  ) => {
+    if (plain || !morph) {
+      drawTemplateSprite(img, x, y, 24.0, 18.0, fg, 0, ctx, scale, opacity);
+    } else {
+      drawOriginalStyledSprite(img, x, y, 24.0, 18.0, dark, opacity, ctx, scale, morph, {
+        pose: 'run',
+        runFrame: idx,
+        animTime: time,
+      });
+    }
+  };
+
   if (s <= 0.001) {
-    drawTemplateSprite(catImg, chaseCatX, chaseCatBob, 24.0, 18.0, fg, 0, ctx, scale);
+    drawRunSprite(catImg, activeFrameIdx, chaseCatX, chaseCatBob, 1.0);
   } else {
     const catX = lerp(chaseCatX, STRETCH_CANVAS_OFFSET_X, s);
     const catBob = chaseCatBob * (1 - s);
@@ -264,14 +298,14 @@ export function renderChaseFrame(
     const run0Opacity = 1 - (1 - alignU) * (1 - alignU);
 
     if (catImg === run0Img) {
-      drawTemplateSprite(run0Img, catX, catBob, 24.0, 18.0, fg, 0, ctx, scale);
+      drawRunSprite(run0Img, 0, catX, catBob, 1.0);
     } else {
-      drawTemplateSprite(catImg, catX, catBob, 24.0, 18.0, fg, 0, ctx, scale, activeOpacity);
-      drawTemplateSprite(run0Img, catX, catBob * 0.35, 24.0, 18.0, fg, 0, ctx, scale, run0Opacity);
+      drawRunSprite(catImg, activeFrameIdx, catX, catBob, activeOpacity);
+      drawRunSprite(run0Img, 0, catX, catBob * 0.35, run0Opacity);
     }
   }
 
-  // Toy: sinusoidal spacing during chase -> smoothly rolls right in front of outstretched paws (x = 29.0)
+  // Toy (100% original playful bounce & roll)
   const gap = 5.0 + 4.0 * (0.5 + 0.5 * Math.sin(time * 1.3));
   const chaseToyX = chaseCatX + 24.0 + gap - 2.0;
 
@@ -306,19 +340,30 @@ export function renderSittingFrame(
   dark: boolean,
   toy: ToyType,
   blink: boolean,
-  alpha = 1.0
+  alpha = 1.0,
+  morph?: PetBodyMorph,
+  idleTime = 0
 ) {
+  const canvasW = widthForState('idle', morph);
+  const plain = isPlainClassicMorph(morph);
+
   ctx.save();
   ctx.scale(scale, scale);
-  ctx.clearRect(0, 0, IDLE_W, BAR_H);
+  ctx.clearRect(0, 0, canvasW, BAR_H);
 
   const fg = foregroundColor(dark, alpha);
   const sprite = blink ? bank.sitBlink : bank.sitOpen;
-  drawTemplateSprite(sprite, 2.0, 0.0, 17.0, 18.0, fg, 0, ctx, scale);
+  if (plain || !morph) {
+    drawTemplateSprite(sprite, 2.0, 0.0, 17.0, 18.0, fg, 0, ctx, scale);
+  } else {
+    drawOriginalStyledSprite(sprite, 2.0, 0.0, 17.0, 18.0, dark, alpha, ctx, scale, morph, {
+      pose: 'sit',
+      isEyesClosed: blink,
+      animTime: idleTime,
+    });
+  }
 
-  // Caught toy resting calmly beside the sitting cat (unified 38pt coordinate)
   drawRestingToy(bank, toy, SIT_TOY_X, REST_TOY_CGY, fg, SIT_TOY_ROT, ctx, scale);
-
   ctx.restore();
 }
 
@@ -330,17 +375,19 @@ export function renderStretchingFrame(
   toy: ToyType,
   stretchTime: number,
   mode: StretchMode = 'sit',
-  alpha = 1.0
+  alpha = 1.0,
+  morph?: PetBodyMorph
 ) {
+  const canvasW = widthForState('stretchToSit', morph);
+  const plain = isPlainClassicMorph(morph);
+
   ctx.save();
   ctx.scale(scale, scale);
-  ctx.clearRect(0, 0, STRETCH_W, BAR_H);
+  ctx.clearRect(0, 0, canvasW, BAR_H);
 
   const progress = Math.max(0, Math.min(1, stretchTime / STRETCH_DURATION_SEC));
   const fg = foregroundColor(dark, alpha);
 
-  // Rasterize stretch pose onto fixed @2x (56x36px) native buffer first, then blit through
-  // the exact same drawTemplateSprite upscaling pipeline so fur edge softness matches sit/sleep/run!
   const buf2x = getStretch2xBuffer();
   renderStretchTo2xCanvas(buf2x, progress, mode, {
     run0: bank.run[0] ?? null,
@@ -348,22 +395,41 @@ export function renderStretchingFrame(
     sleep: bank.sleep,
   });
 
-  drawTemplateSprite(
-    buf2x,
-    STRETCH_CANVAS_OFFSET_X,
-    0.0,
-    STRETCH_SPRITE_W,
-    STRETCH_SPRITE_H,
-    fg,
-    0,
-    ctx,
-    scale
-  );
+  if (plain || !morph) {
+    drawTemplateSprite(
+      buf2x,
+      STRETCH_CANVAS_OFFSET_X,
+      0.0,
+      STRETCH_SPRITE_W,
+      STRETCH_SPRITE_H,
+      fg,
+      0,
+      ctx,
+      scale
+    );
+  } else {
+    drawOriginalStyledSprite(
+      buf2x,
+      STRETCH_CANVAS_OFFSET_X,
+      0.0,
+      STRETCH_SPRITE_W,
+      STRETCH_SPRITE_H,
+      dark,
+      alpha,
+      ctx,
+      scale,
+      morph,
+      {
+        pose: 'stretch',
+        stretchProgress: progress,
+        stretchMode: mode,
+        animTime: stretchTime,
+      }
+    );
+  }
 
-  // Toy rolls smoothly under paw extension and returns/settles seamlessly with zero teleport
   const toyPose = stretchToyPlacement(progress, mode);
   drawRestingToy(bank, toy, toyPose.x, toyPose.cgY, fg, toyPose.rot, ctx, scale);
-
   ctx.restore();
 }
 
@@ -373,16 +439,28 @@ export function renderSleepingFrame(
   scale: number,
   dark: boolean,
   toy: ToyType,
-  time: number
+  time: number,
+  morph?: PetBodyMorph
 ) {
+  const canvasW = widthForState('sleep', morph);
+  const plain = isPlainClassicMorph(morph);
+
   ctx.save();
   ctx.scale(scale, scale);
-  ctx.clearRect(0, 0, SLEEP_W, BAR_H);
+  ctx.clearRect(0, 0, canvasW, BAR_H);
 
   const fg = foregroundColor(dark);
-  drawTemplateSprite(bank.sleep, 2.0, 0.0, 22.0, 18.0, fg, 0, ctx, scale);
+  if (plain || !morph) {
+    drawTemplateSprite(bank.sleep, 2.0, 0.0, 22.0, 18.0, fg, 0, ctx, scale);
+  } else {
+    drawOriginalStyledSprite(bank.sleep, 2.0, 0.0, 22.0, 18.0, dark, 1.0, ctx, scale, morph, {
+      pose: 'sleep',
+      isEyesClosed: true,
+      animTime: time,
+    });
+  }
 
-  // Minimal floating 'z' — smoothly fades in over first 0.55s after curling into sleep
+  // Minimal floating 'z'
   const zIntro = smoothstep(time / 0.55);
   const zLift = Math.sin(time * 2.0) * 1.0;
   const zAlpha = zIntro * (0.72 + 0.26 * (0.5 + 0.5 * Math.sin(time * 2.0)));
@@ -404,9 +482,7 @@ export function renderSleepingFrame(
     ctx.restore();
   }
 
-  // Caught toy resting cozily beside the sleeping cat (exact continuity from stretchToSleep)
   drawRestingToy(bank, toy, SLEEP_TOY_X, REST_TOY_CGY, fg, SLEEP_TOY_ROT, ctx, scale);
-
   ctx.restore();
 }
 

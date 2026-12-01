@@ -1,8 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Download, Moon, Sun, Wifi } from 'lucide-react';
-import { APP_VERSION, CatState, MenuBarTheme, StretchMode, ToyType } from '../types/catOnDuty';
+import {
+  APP_VERSION,
+  CatState,
+  MenuBarTheme,
+  PetBreedId,
+  PetDerivedStatus,
+  PetProfileState,
+  StretchMode,
+  ToyType,
+} from '../types/catOnDuty';
 import { AnimationClock } from '../hooks/useCatStateMachine';
 import { loadSpriteBank } from '../engine/catRenderer';
+import { PET_BREEDS } from '../engine/petGrowthEngine';
 import { generateMenuBarGif } from '../engine/menuBarPromoRenderer';
 import { CatLampCanvas } from './CatLampCanvas';
 
@@ -13,11 +23,14 @@ interface MacMenuBarSimulatorProps {
   theme: MenuBarTheme;
   workBuddyRunning: boolean;
   calmCountdown: number | null;
+  petProfile: PetProfileState;
+  petDerived: PetDerivedStatus;
   sharedClockRef: React.MutableRefObject<AnimationClock>;
   onStretchFinish: (completed: 'stretchToSit' | 'stretchToSleep') => void;
   onTriggerStretchToSit: () => void;
   onTriggerStretchToSleep: () => void;
   onSelectToy: (toy: ToyType) => void;
+  onSelectBreed: (breed: PetBreedId) => void;
   onToggleTheme: (theme: MenuBarTheme) => void;
   onToggleProcess: (running: boolean) => void;
 }
@@ -29,11 +42,14 @@ export const MacMenuBarSimulator: React.FC<MacMenuBarSimulatorProps> = ({
   theme,
   workBuddyRunning,
   calmCountdown,
+  petProfile,
+  petDerived,
   sharedClockRef,
   onStretchFinish,
   onTriggerStretchToSit,
   onTriggerStretchToSleep,
   onSelectToy,
+  onSelectBreed,
   onToggleTheme,
   onToggleProcess,
 }) => {
@@ -78,11 +94,13 @@ export const MacMenuBarSimulator: React.FC<MacMenuBarSimulatorProps> = ({
         theme,
         toy: chaseToy,
         forcedState: catState,
+        morph: petDerived.morph,
+        petName: petProfile.petName,
       });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `cat-on-duty-menubar-${catState}-${theme}-${chaseToy}.gif`;
+      a.download = `cat-on-duty-v${APP_VERSION}-menubar-${petProfile.breed}-${catState}-${theme}-${chaseToy}.gif`;
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 5000);
     } finally {
@@ -167,6 +185,7 @@ export const MacMenuBarSimulator: React.FC<MacMenuBarSimulatorProps> = ({
                 toy={chaseToy}
                 dark={isDark}
                 zoom={1}
+                morph={petDerived.morph}
                 calmCountdown={calmCountdown}
                 sharedClockRef={sharedClockRef}
                 onStretchFinish={onStretchFinish}
@@ -175,14 +194,42 @@ export const MacMenuBarSimulator: React.FC<MacMenuBarSimulatorProps> = ({
 
             {menuOpen && (
               <div
-                className={`absolute right-0 top-8 z-30 w-52 rounded-lg border p-1.5 text-[13px] shadow-2xl backdrop-blur-md ${
+                className={`absolute right-0 top-8 z-30 w-56 rounded-lg border p-1.5 text-[13px] shadow-2xl backdrop-blur-md ${
                   isDark
                     ? 'border-zinc-700/80 bg-zinc-800/95 text-zinc-100'
                     : 'border-zinc-300 bg-white/95 text-zinc-900'
                 }`}
               >
-                <div className="px-2.5 py-1 text-xs font-medium opacity-50">
-                  Cat on Duty v{APP_VERSION}
+                <div className="px-2.5 py-1 text-xs font-medium opacity-70">
+                  <div>Cat on Duty v{APP_VERSION}</div>
+                  <div className="mt-0.5 font-mono text-[10px] opacity-85 tabular-nums">
+                    {petProfile.petName} · {petProfile.weightKg.toFixed(2)}kg · {petDerived.stageMeta.title}
+                  </div>
+                </div>
+                <div
+                  className={`my-1 h-px ${isDark ? 'bg-zinc-700/80' : 'bg-zinc-200'}`}
+                />
+
+                <div className="px-2.5 py-1">
+                  <div className="mb-1 text-[10px] opacity-60">品种花色</div>
+                  <div className="flex flex-wrap gap-1">
+                    {PET_BREEDS.map((b) => (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() => onSelectBreed(b.id)}
+                        className={`rounded px-1.5 py-0.5 text-[10px] transition ${
+                          petProfile.breed === b.id
+                            ? 'bg-blue-600 text-white'
+                            : isDark
+                              ? 'bg-white/10 text-zinc-200 hover:bg-white/20'
+                              : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
+                        }`}
+                      >
+                        {b.name}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <div
                   className={`my-1 h-px ${isDark ? 'bg-zinc-700/80' : 'bg-zinc-200'}`}

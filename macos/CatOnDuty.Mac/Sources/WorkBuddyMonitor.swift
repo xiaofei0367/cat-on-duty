@@ -4,10 +4,9 @@ import Foundation
 
 /// Monitors local WorkBuddy process liveness and reads only the trailing 64KB
 /// (read-only, non-locking) of `~/.workbuddy/projects/*/*.jsonl` session logs
-/// to emit the exact same v5.1 `HostSignalPayload` contract as the Windows shell.
+/// to emit the v6.0 WorkBuddy `HostSignalPayload` contract shared with Windows.
 final class WorkBuddyMonitor {
     private static let tailReadBytes: UInt64 = 64 * 1024
-    private static let defaultCalmAfterSec: Double = 4.0
     private static let activeFreshWindowSec: TimeInterval = 45.0
     private static let recentWriteWindowSec: TimeInterval = 2.8
 
@@ -56,82 +55,69 @@ final class WorkBuddyMonitor {
     }
 
     private func pollOnce() {
-        let running = Self.isWorkBuddyRunning()
-        guard running else {
-            hasCompletedInitialScan = true
-            let payload = HostSignalPayload(
-                workBuddyRunning: false,
-                isActive: false,
-                tailType: .none,
-                tokenDelta: 0,
-                totalTokens: 0,
-                effectiveCalmAfterSec: Self.defaultCalmAfterSec
-            )
-            emit(payload)
-            return
-        }
-
         let now = Date()
-        let recentFiles = findRecentSessionLogs(limit: 6)
-
+        let wbRunning = Self.isWorkBuddyRunning()
         var selectedTail: TailType = .none
-        var activeDetected = false
+        var wbActiveDetected = false
         var aggregateDelta = 0
         var latestTotalTokens = 0
 
-        for (index, entry) in recentFiles.enumerated() {
-            let parsed = readTailAndTokens(at: entry.url, fileSize: entry.fileSize)
-            let prev = snapshotsByPath[entry.url.path]
+        if wbRunning {
+            let recentFiles = findRecentSessionLogs(limit: 6)
 
-            var delta = 0
-            if let prev = prev {
-                if parsed.totalTokens > prev.totalTokens {
-                    delta = parsed.totalTokens - prev.totalTokens
+            for (index, entry) in recentFiles.enumerated() {
+                let parsed = readTailAndTokens(at: entry.url, fileSize: entry.fileSize)
+                let prev = snapshotsByPath[entry.url.path]
+
+                var delta = 0
+                if let prev = prev {
+                    if parsed.totalTokens > prev.totalTokens {
+                        delta = parsed.totalTokens - prev.totalTokens
+                    }
+                } else if hasCompletedInitialScan && parsed.totalTokens > 0 && now.timeIntervalSince(entry.mtime) <= 10.0 {
+                    // Brand new session file created while app is running
+                    delta = parsed.totalTokens
                 }
-            } else if hasCompletedInitialScan && parsed.totalTokens > 0 && now.timeIntervalSince(entry.mtime) <= 10.0 {
-                // Brand new session file created while app is running
-                delta = parsed.totalTokens
-            }
 
-            let fileGrew = (prev != nil && entry.fileSize > prev!.fileSize)
-            snapshotsByPath[entry.url.path] = SessionSnapshot(
-                fileSize: entry.fileSize,
-                mtime: entry.mtime,
-                totalTokens: parsed.totalTokens
-            )
+                let fileGrew = (prev != nil && entry.fileSize > prev!.fileSize)
+                snapshotsByPath[entry.url.path] = SessionSnapshot(
+                    fileSize: entry.fileSize,
+                    mtime: entry.mtime,
+                    totalTokens: parsed.totalTokens
+                )
 
-            aggregateDelta += delta
-            if index == 0 {
-                latestTotalTokens = parsed.totalTokens
-            }
-
-            let age = now.timeIntervalSince(entry.mtime)
-            let tailIsRunning = (parsed.tailType == .toolRunning || parsed.tailType == .justSent)
-            let freshRunning = tailIsRunning && age <= Self.activeFreshWindowSec
-            let freshWrite = (fileGrew || age <= Self.recentWriteWindowSec) && parsed.tailType != .msgDone
-
-            if delta > 0 || freshRunning || freshWrite {
-                activeDetected = true
-                if selectedTail == .none || tailIsRunning {
-                    selectedTail = parsed.tailType
-                }
-                if parsed.totalTokens > 0 {
+                aggregateDelta += delta
+                if index == 0 {
                     latestTotalTokens = parsed.totalTokens
                 }
-            } else if index == 0 && selectedTail == .none {
-                selectedTail = parsed.tailType
+
+                let age = now.timeIntervalSince(entry.mtime)
+                let tailIsRunning = (parsed.tailType == .toolRunning || parsed.tailType == .justSent)
+                let freshRunning = tailIsRunning && age <= Self.activeFreshWindowSec
+                let freshWrite = (fileGrew || age <= Self.recentWriteWindowSec) && parsed.tailType != .msgDone
+
+                if delta > 0 || freshRunning || freshWrite {
+                    wbActiveDetected = true
+                    if selectedTail == .none || tailIsRunning {
+                        selectedTail = parsed.tailType
+                    }
+                    if parsed.totalTokens > 0 {
+                        latestTotalTokens = parsed.totalTokens
+                    }
+                } else if index == 0 && selectedTail == .none {
+                    selectedTail = parsed.tailType
+                }
             }
         }
 
         hasCompletedInitialScan = true
 
         let payload = HostSignalPayload(
-            workBuddyRunning: true,
-            isActive: activeDetected,
-            tailType: selectedTail,
-            tokenDelta: aggregateDelta,
-            totalTokens: latestTotalTokens,
-            effectiveCalmAfterSec: Self.defaultCalmAfterSec
+            workBuddyRunning: wbRunning,
+            isActive: wbRunning && wbActiveDetected,
+            tailType: wbRunning ? selectedTail : .none,
+            tokenDelta: wbRunning ? aggregateDelta : 0,
+            totalTokens: wbRunning ? latestTotalTokens : 0
         )
         emit(payload)
     }

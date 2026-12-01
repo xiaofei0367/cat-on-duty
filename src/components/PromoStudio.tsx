@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -13,7 +13,14 @@ import {
   Square,
   Sun,
 } from 'lucide-react';
-import { MenuBarTheme, ToyType, WinWidgetConfig } from '../types/catOnDuty';
+import {
+  APP_VERSION,
+  MenuBarTheme,
+  PetBreedId,
+  PetProfileState,
+  ToyType,
+  WinWidgetConfig,
+} from '../types/catOnDuty';
 import { loadSpriteBank, SpriteBank } from '../engine/catRenderer';
 import {
   generateMenuBarGif,
@@ -22,15 +29,18 @@ import {
   TOTAL_STORYBOARD_SEC,
 } from '../engine/menuBarPromoRenderer';
 import { generateMenuBarMp4 } from '../engine/mp4Exporter';
-
-import xhsCoverImg from '../assets/images/xhs_promo_cover_1795849799607.jpg';
-import wideBannerImg from '../assets/images/wide_promo_banner_1795849799542.jpg';
-import squareCardImg from '../assets/images/square_icon_card_1795849798445.jpg';
+import { computeBodyMorph, getBreedMeta, PET_BREEDS } from '../engine/petGrowthEngine';
+import {
+  POSTER_SPECS,
+  PosterFormatId,
+  renderPromoPosterDataUrl,
+} from '../engine/promoPosterRenderer';
 
 interface PromoStudioProps {
   chaseToy: ToyType;
   theme: MenuBarTheme;
   winConfig: WinWidgetConfig;
+  petProfile: PetProfileState;
 }
 
 type VideoAspect = '16:9' | '3:4';
@@ -44,131 +54,114 @@ interface CopyTemplate {
   tags: string;
 }
 
-const COPY_TEMPLATES: CopyTemplate[] = [
-  {
-    id: 'xhs',
-    platform: '小红书 · 爆款种草版',
-    badge: '图文 / 短视频',
-    title: '给 Mac 菜单栏养了只打工猫！AI 写代码时它会追毛线球🐱',
-    body: `作为一个编程小白，最头疼的就是让 AI Agent 写代码时——
-切出去摸鱼怕它早写完了浪费时间，一直盯着终端又好枯燥🥲
+function buildCopyTemplates(petName: string, breedName: string): CopyTemplate[] {
+  return [
+    {
+      id: 'xhs',
+      platform: '小红书 · v5.2 爆款种草版',
+      badge: '图文 / 短视频',
+      title: `给电脑养了只电子打工猫！AI 写代码时它会追毛线球🐱（Mac & Win11 都能养）`,
+      body: `让 AI Agent 帮我写代码时最纠结的事——
+切出去摸鱼怕它早写完了浪费时间，一直干等屏幕又好枯燥🥲
 
-于是我捣鼓了一个超可爱的 macOS 菜单栏小工具「Cat on Duty」✨
-看一眼屏幕右上角就知道 AI 有没有在干活：
+于是我捣鼓了一个超治愈的桌面小猫状态灯「Cat on Duty v${APP_VERSION}」✨
+macOS 住菜单栏、Windows 11 变身可拖动悬浮挂件，抬头看一眼就知道 WorkBuddy 有没有在干活：
 
-🧶 干活中：6 帧像素小猫迈开小短腿狂追毛线球（还能右键切换小鱼干！）
-🟢 刚写完：快闪 3 下提醒“写完了快切回来”，然后乖乖坐下眨眼 + 亮绿灯
-🟡 没启动：趴在菜单栏打盹睡觉，飘出小 zzz + 亮黄灯
+🧶 正在干活：6 帧像素小猫迈开小短腿狂追毛线球（右键还能切小鱼干！）
+🤸 刚写完啦：丝滑伸个大懒腰坐下来守球眨眼，提醒你“写完快切回来验收”
+😴 摸鱼太久：再伸个懒腰蜷成一团趴睡打盹，飘出轻柔 zzz，新任务一来立刻惊醒！
 
-✨ 小细节拉满：
-- 不靠 CPU 占用误判！而是直接读 Agent 会话日志最后一行，大模型思考十几秒不说话也不会误停
-- 纯黑/纯白原生模板风，深色和浅色菜单栏自动变色
-- 零第三方依赖，Swift + C 写的极简小应用，常驻完全不卡电脑`,
-    tags: '#Mac效率神器 #AI编程 #独立开发 #桌面美化 #程序员日常 #菜单栏工具',
-  },
-  {
-    id: 'jike-x',
-    platform: '即刻 / X (Twitter) · 极客分享版',
-    badge: '短动态',
-    title: '做了个极简 macOS 状态灯「Cat on Duty」',
-    body: `AI coding agent 跑任务时，本地 CPU 几乎不怎么动，全在等云端 API 响应，经常不知道它到底是卡住了还是在干活。
+🎨 v${APP_VERSION} 全新升级「四款精修花色」+「自定义起名」：
+- 经典剪影 · 奶牛猫 · 大橘 · 三花 四款花色随心切（我家这只叫「${petName}」，现在是${breedName}！）
+- 不靠 CPU 误判！直接读 WorkBuddy 会话日志尾部，AI 思考十几秒不输出也不会误停
+- 深浅色桌面自动适配，轻量常驻完全不卡电脑`,
+      tags: '#AI编程 #效率神器 #桌面美化 #独立开发 #Mac软件 #Windows11 #打工猫',
+    },
+    {
+      id: 'jike-x',
+      platform: '即刻 / X (Twitter) · 极客分享版',
+      badge: '短动态',
+      title: `Cat on Duty v${APP_VERSION} 发布：macOS + Windows 11 双端 AI 打工猫状态灯`,
+      body: `AI coding agent 跑任务时本地 CPU 几乎不动，全在等云端 API 响应，经常分不清它是在干活还是已经结束。
 
-顺手做了个菜单栏小猫状态灯（Swift + C 桥接，无第三方依赖）：
-• 奔跑追毛线球 / 小鱼干 = Agent 正在调用工具或推理中
-• 快闪 3 下 → 坐姿眨眼 + 绿灯 = 本轮结束，可以切回去验收
-• 趴睡打盹 + 黄灯 = Agent 进程未启动
+刚刚把桌面小猫状态灯「Cat on Duty」升级到了 v${APP_VERSION}（macOS 原生菜单栏 + Windows 11 置顶悬浮挂件双端同步）：
+• 干活中：6 帧奔跑追毛线球 / 小鱼干
+• 刚完成：60fps 连续补间丝滑伸懒腰 → 蹲坐守球眨眼
+• 久闲休息：伸懒腰 → 趴睡打盹飘 zzz
+• 新增 4 款原画逐帧精修花色（经典剪影 / 奶牛猫 / 大橘 / 三花）与自定义起名
 
-最关键的是判断逻辑：不看 CPU，直接用 libproc 探活 + 倒序扫会话 .jsonl 尾部 64KB，兼顾 4 秒自适应冷静窗口，不误报也不漏报。
+判定核心不看 CPU，直接结合进程探活与倒序扫描 WorkBuddy 最新 .jsonl 尾部 64KB + 动态冷静窗口，不误报也不漏报。每天看它在屏幕角落认真干活，写代码的心情都变好了。`,
+      tags: '#IndieHacker #WorkBuddy #AIAgent #macOS #Windows11 #CatOnDuty',
+    },
+    {
+      id: 'v2ex-github',
+      platform: 'V2EX / 掘金 · 技术原理版',
+      badge: '技术安利',
+      title: `做了个 macOS + Windows 11 双端 AI Agent 状态灯：Cat on Duty v${APP_VERSION}`,
+      body: `平时用 WorkBuddy 经常切屏处理别的事，但系统监控很难判断云端 Agent 是否还在执行。于是写了这个极简双端状态灯 Cat on Duty（最新已到 v${APP_VERSION}）：
 
-自己用着每天心情都变好了，欢迎有需要的朋友拿去折腾适配 Claude Code / Cursor！`,
-    tags: '#IndieHacker #macOS #AIAgent #CatOnDuty',
-  },
-  {
-    id: 'v2ex-github',
-    platform: 'V2EX / 掘金 · 技术原理版',
-    badge: '技术安利',
-    title: '我用 Swift + C 写了个 macOS 菜单栏 AI Agent 状态灯：Cat on Duty v5.0',
-    body: `平时用 AI 编程助手经常切屏干别的，但现有监控很难判断云端 Agent 是否还在执行。于是用纯原生 Swift（NSStatusItem + CoreGraphics）+ C（libproc）写了一个极简菜单栏小猫：
+1. 零 CPU 误判的两层状态机：
+   - 进程层：macOS 侧基于 libproc，Windows 侧基于进程句柄探测 WorkBuddy 主进程；
+   - 日志层：仅读取最新 .jsonl 尾部 64KB，倒序匹配 tool / function_call 与 assistant 消息，配合自适应 calmAfter 冷静窗口，大模型长思考静默期也不会误停。
+2. v${APP_VERSION} 视觉与动画升级：
+   - 保留 100% 原版 @2x 精灵轮廓，逐帧精修了 4 款花色（经典剪影 / 奶牛猫 / 大橘 / 三花），深浅色主题自动保底对比度；
+   - 重写 60fps C¹ 连续补间伸懒腰动画，奔跑/蹲坐/趴睡首尾丝滑衔接无跳帧；
+   - 支持自定义宠物名（本地持久化）与右键热切换毛线球 / 小鱼干。
 
-1. 状态判定两层设计（不依赖易误判的 CPU 采样）：
-   - 进程层：C 侧 proc_listallpids + proc_pidpath 探测目标主进程；
-   - 会话层：只读最新 .jsonl 尾部 64KB，倒序匹配 function_call / function_call_result / message role，配合动态收敛的 calmAfter 冷静窗口，避免长推理静默期误停。
-2. 渲染细节：
-   - 11 张 @2x 单色抗锯齿精灵图，用 transparencyLayer + sourceIn 自动适配 Aqua / DarkAqua；
-   - 60fps 定时器每帧重绘（避开 macOS 静态图缓存回收丢图标的坑），仅切换状态时修改 statusItem.length。
+双端轻量常驻：macOS 为纯原生 Swift + CoreGraphics，Windows 11 为置顶可拖动 WebView2 透明挂件（支持毛玻璃胶囊 / 透明无底与边缘磁吸）。`,
+      tags: '#独立开发 #AIAgent #macOS #Windows11 #开源分享',
+    },
+    {
+      id: 'wechat',
+      platform: '微信朋友圈 · 轻松日常版',
+      badge: '朋友圈',
+      title: `今日快乐源泉：我的电子打工猫「${petName}」升级到 v${APP_VERSION} 啦！`,
+      body: `给电脑养了只超听话的桌面小猫「Cat on Duty」🎉
+这次升级完有经典黑猫、奶牛猫、大橘、三花四种花色可以换，还能自己给它起名字！
 
-目前支持右键切换追逐物（毛线球 / 小鱼干），改两个函数就能轻松适配 Claude Code、Cursor 或 Codex。`,
-    tags: '#macOS开发 #Swift #AIAgent #开源分享',
-  },
-  {
-    id: 'wechat',
-    platform: '微信朋友圈 · 小白成就感版',
-    badge: '朋友圈',
-    title: '今日小成就：我的第一只桌面电子打工猫上线了！',
-    body: `作为一个技术小白，居然自己捣鼓出了一个超喜欢的 Mac 菜单栏小猫「Cat on Duty」🎉
+现在让 AI 帮我干活再也不用老切屏偷看了，抬头瞄一眼小猫就行：
+🐾 迈着小短腿狂追毛线球 = AI 正在拼命干活
+🤸 舒舒服服伸个大懒腰坐下 = 写好啦，快去验收
+😴 团成一团呼呼大睡飘 zzz = 休息摸鱼中
 
-以前让 AI 帮我写东西总要切回去看好了没，现在只要抬头看一眼右上角：
-小猫追着毛线球跑 = 还在努力干活 🧶
-小猫坐下眨眼亮绿灯 = 写好啦快去看 🟢
-小猫趴着呼呼大睡 = 还没开机呢 🟡
+Mac 菜单栏和 Windows 11 桌面都能装，有想要领养一只的朋友直接找我拿～`,
+      tags: '',
+    },
+    {
+      id: 'dual-platform',
+      platform: 'Windows 11 & macOS · 双端安利版',
+      badge: '双端同步',
+      title: `Windows 11 悬浮挂件 + macOS 菜单栏！双端都能养的 AI 打工猫 v${APP_VERSION}`,
+      body: `很多 Windows 和 Mac 双修的朋友一直在找同一套好用的 AI 状态提示工具，「Cat on Duty v${APP_VERSION}」现在两端体验已经完全拉齐啦：
 
-看着它在屏幕顶上跑来跑去，感觉干活都没那么枯燥了哈哈，有 Mac 的朋友想要可以找我拿安装包～`,
-    tags: '',
-  },
-  {
-    id: 'win11-preview',
-    platform: 'Windows 11 预告 · 桌面挂件版',
-    badge: '双端种草',
-    title: 'Windows 11 桌面也能养电子打工猫了！自由拖动置顶的小猫状态灯',
-    body: `之前发了 Mac 菜单栏版「Cat on Duty」，好多 Windows 朋友问能不能也安排上！
-因为 Windows 任务栏右下角托盘图标太小放不下奔跑动画，所以我们换了个更直观的形态——桌面自由拖动置顶小挂件：
+🖥️ Windows 11 桌面置顶挂件：
+- 自由拖动到屏幕任意角落，靠近边缘自动磁吸贴边，支持 1x / 1.5x / 2x 缩放
+- 毛玻璃小胶囊 & 纯透明无底一键切换，不挡视线超精致
 
-- 半透明毛玻璃小胶囊（也可一键切纯透明无底），想拖到屏幕右上角还是任务栏上方都可以，靠近边缘自动贴边
-- 完整保留四态联动：干活时追毛线球 / 小鱼干、刚写完快闪 3 下、待命坐姿绿灯、WorkBuddy 离线趴睡黄灯
-- 底层同样不靠 CPU 误判，直接读 WorkBuddy 进程与 .jsonl 会话日志尾部
+🍎 macOS 原生菜单栏常驻：
+- 零第三方依赖，直接融进屏幕右上角菜单栏，随系统深浅色自动适配
 
-欢迎 Windows 党在评论区留言想要的功能，马上安排真机版！`,
-    tags: '#Windows11 #桌面美化 #AI编程 #效率工具 #独立开发',
-  },
-];
-
-const POSTER_ASSETS = [
-  {
-    id: 'xhs',
-    title: '小红书 / 竖屏封面 (3:4)',
-    subtitle: '适合小红书、抖音图文、朋友圈长图',
-    src: xhsCoverImg,
-    filename: 'cat-on-duty-poster-3x4.jpg',
-    aspectClass: 'aspect-[3/4]',
-  },
-  {
-    id: 'wide',
-    title: '横版宣传头图 (16:9)',
-    subtitle: '适合 B站封面、X/Twitter、GitHub README',
-    src: wideBannerImg,
-    filename: 'cat-on-duty-banner-16x9.jpg',
-    aspectClass: 'aspect-[16/9]',
-  },
-  {
-    id: 'square',
-    title: '正方形产品卡片 (1:1)',
-    subtitle: '适合即刻、微信头像/配图、Product Hunt 缩略图',
-    src: squareCardImg,
-    filename: 'cat-on-duty-square-1x1.jpg',
-    aspectClass: 'aspect-square',
-  },
-];
+🐱 双端共享 v${APP_VERSION} 核心体验：
+- 经典剪影 / 奶牛猫 / 大橘 / 三花 四款精修花色 + 自定义宠物起名
+- 追毛线球或小鱼干、完工丝滑伸懒腰、久闲趴睡打盹，全程无跳帧
+- 直读 WorkBuddy 会话日志尾部，精准不误判`,
+      tags: '#Windows11 #macOS #桌面美学 #AI工具 #效率神器 #CatOnDuty',
+    },
+  ];
+}
 
 export const PromoStudio: React.FC<PromoStudioProps> = ({
   chaseToy,
   theme,
   winConfig,
+  petProfile,
 }) => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [sceneStyle, setSceneStyle] = useState<PromoSceneStyle>('win11-widget');
   const [videoAspect, setVideoAspect] = useState<VideoAspect>('16:9');
   const [promoTheme, setPromoTheme] = useState<MenuBarTheme>(theme);
   const [videoToy, setVideoToy] = useState<ToyType>(chaseToy);
+  const [promoBreed, setPromoBreed] = useState<PetBreedId>(petProfile.breed);
   const [promoGlass, setPromoGlass] = useState<boolean>(winConfig.glassBackdrop);
   const [isPlaying, setIsPlaying] = useState(true);
 
@@ -181,12 +174,25 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
   const [gifProgress, setGifProgress] = useState(0);
   const [gifUrl, setGifUrl] = useState<string | null>(null);
 
+  const [posterUrls, setPosterUrls] = useState<Record<PosterFormatId, string>>({
+    adopt: '',
+    xhs: '',
+    wide: '',
+    square: '',
+  });
   const [exportError, setExportError] = useState<string | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const elapsedRef = useRef(0);
   const bankRef = useRef<SpriteBank | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
+
+  const promoMorph = useMemo(() => computeBodyMorph(4.5, false, promoBreed), [promoBreed]);
+  const activeBreedMeta = useMemo(() => getBreedMeta(promoBreed), [promoBreed]);
+  const copyTemplates = useMemo(
+    () => buildCopyTemplates(petProfile.petName, activeBreedMeta.name),
+    [petProfile.petName, activeBreedMeta.name]
+  );
 
   useEffect(() => {
     setVideoToy(chaseToy);
@@ -195,6 +201,10 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
   useEffect(() => {
     setPromoTheme(theme);
   }, [theme]);
+
+  useEffect(() => {
+    setPromoBreed(petProfile.breed);
+  }, [petProfile.breed]);
 
   useEffect(() => {
     setPromoGlass(winConfig.glassBackdrop);
@@ -207,19 +217,43 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
     };
   }, [recordedUrl, gifUrl]);
 
+  // Render crisp real-sprite v5.2 social media posters whenever theme / toy / breed / petName changes
+  useEffect(() => {
+    let cancelled = false;
+    loadSpriteBank().then((bank) => {
+      if (cancelled) return;
+      bankRef.current = bank;
+      const opts = {
+        theme: promoTheme,
+        toy: videoToy,
+        featuredBreed: promoBreed,
+        petName: petProfile.petName,
+      };
+      setPosterUrls({
+        adopt: renderPromoPosterDataUrl(bank, 'adopt', opts),
+        xhs: renderPromoPosterDataUrl(bank, 'xhs', opts),
+        wide: renderPromoPosterDataUrl(bank, 'wide', opts),
+        square: renderPromoPosterDataUrl(bank, 'square', opts),
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [promoTheme, videoToy, promoBreed, petProfile.petName]);
+
   // Canvas dimensions based on scene style & aspect ratio
   const canvasW =
     sceneStyle === 'menubar-strip'
       ? 1120
       : videoAspect === '16:9'
-      ? 1280
-      : 900;
+        ? 1280
+        : 900;
   const canvasH =
     sceneStyle === 'menubar-strip'
       ? 260
       : videoAspect === '16:9'
-      ? 720
-      : 1200;
+        ? 720
+        : 1200;
 
   useEffect(() => {
     let rafId = 0;
@@ -251,6 +285,8 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
             style: sceneStyle,
             theme: promoTheme,
             toy: videoToy,
+            morph: promoMorph,
+            petName: petProfile.petName,
             winWidget: {
               xRatio: videoAspect === '3:4' ? 0.5 : winConfig.xRatio,
               yRatio: videoAspect === '3:4' ? 0.24 : winConfig.yRatio,
@@ -277,6 +313,8 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
     videoToy,
     videoAspect,
     promoGlass,
+    promoMorph,
+    petProfile.petName,
     winConfig.xRatio,
     winConfig.yRatio,
     winConfig.scale,
@@ -294,6 +332,8 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
     }
   };
 
+  const baseExportName = `cat-on-duty-v${APP_VERSION}-${sceneStyle}-${promoBreed}-${promoTheme}-${videoToy}`;
+
   const handleGenerateGif = async () => {
     setExportError(null);
     setIsGeneratingGif(true);
@@ -309,6 +349,8 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
         theme: promoTheme,
         toy: videoToy,
         aspect: videoAspect,
+        morph: promoMorph,
+        petName: petProfile.petName,
         winWidget: {
           xRatio: videoAspect === '3:4' ? 0.5 : winConfig.xRatio,
           yRatio: videoAspect === '3:4' ? 0.24 : winConfig.yRatio,
@@ -322,7 +364,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
 
       const a = document.createElement('a');
       a.href = url;
-      a.download = `cat-on-duty-${sceneStyle}-${promoTheme}-${videoToy}.gif`;
+      a.download = `${baseExportName}.gif`;
       a.click();
     } catch {
       setExportError('GIF 生成失败，请重试。');
@@ -350,6 +392,8 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
         style: sceneStyle,
         theme: promoTheme,
         toy: videoToy,
+        morph: promoMorph,
+        petName: petProfile.petName,
         winWidget: {
           xRatio: videoAspect === '3:4' ? 0.5 : winConfig.xRatio,
           yRatio: videoAspect === '3:4' ? 0.24 : winConfig.yRatio,
@@ -365,7 +409,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
 
       const a = document.createElement('a');
       a.href = url;
-      a.download = `cat-on-duty-${sceneStyle}-${promoTheme}-${videoToy}.mp4`;
+      a.download = `${baseExportName}.mp4`;
       a.click();
       return;
     } catch {
@@ -411,7 +455,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
 
         const a = document.createElement('a');
         a.href = url;
-        a.download = `cat-on-duty-${sceneStyle}-${promoTheme}-${videoToy}.${ext}`;
+        a.download = `${baseExportName}.${ext}`;
         a.click();
       };
 
@@ -446,22 +490,47 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
 
   return (
     <div className="space-y-8">
-      {/* 1. macOS Menu Bar GIF & Video Studio */}
+      {/* 1. Dual-Platform v5.2 GIF & Video Studio */}
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-2.5">
             <Film className="mt-0.5 h-4 w-4 text-emerald-400 shrink-0" />
             <div>
               <h2 className="text-sm font-medium text-zinc-100">
-                双端实机演示 · 动图 & 视频工坊
+                Cat on Duty v{APP_VERSION} 双端实机演示 · 动图 & 视频工坊
               </h2>
               <p className="text-xs text-zinc-400">
-                支持 macOS 菜单栏条、macOS 桌面放大镜与 Windows 11 桌面悬浮挂件连播五段（追球工作 → 伸懒腰坐下 → 蹲坐守球 → 伸懒腰趴下 → 久闲趴睡），一键导出 .gif 与 .mp4。
+                已同步四款精修花色与丝滑伸懒腰：连播五段（追球干活 → 伸懒腰坐下 → 蹲坐守球 → 伸懒腰趴下 → 久闲趴睡），一键导出 .gif 与 .mp4。
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Breed selector (v5.2 4 Breeds) */}
+            <div className="inline-flex items-center rounded-lg border border-zinc-700/80 bg-zinc-950 p-0.5 text-xs">
+              {PET_BREEDS.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  disabled={isRecording || isGeneratingGif}
+                  onClick={() => setPromoBreed(b.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition whitespace-nowrap shrink-0 ${
+                    promoBreed === b.id
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <span
+                    className="h-2.5 w-2.5 rounded-full border border-white/25 shrink-0"
+                    style={{
+                      background: `linear-gradient(135deg, ${b.swatchPrimary} 50%, ${b.swatchSecondary} 50%)`,
+                    }}
+                  />
+                  <span>{b.name}</span>
+                </button>
+              ))}
+            </div>
+
             {/* Scene Style */}
             <div className="inline-flex rounded-lg border border-zinc-700/80 bg-zinc-950 p-0.5 text-xs">
               <button
@@ -593,7 +662,9 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
           <div className="flex items-center gap-2 text-xs text-zinc-400">
             <Sparkles className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
             <span>
-              支持导出 <strong className="text-zinc-200">.gif 动图</strong> 和 <strong className="text-zinc-200">.mp4 视频</strong>（小红书 / 微信 / 手机相册可直接发送）
+              当前素材：<strong className="text-zinc-200">{activeBreedMeta.name}「{petProfile.petName}」</strong> · 支持直接导出{' '}
+              <strong className="text-zinc-200">.gif 动图</strong> 与{' '}
+              <strong className="text-zinc-200">.mp4 视频</strong>
             </span>
           </div>
 
@@ -673,7 +744,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
               {gifUrl && (
                 <a
                   href={gifUrl}
-                  download={`cat-on-duty-${sceneStyle}-${promoTheme}-${videoToy}.gif`}
+                  download={`${baseExportName}.gif`}
                   className="inline-flex items-center gap-1.5 font-medium text-emerald-400 hover:text-emerald-300"
                 >
                   <Download className="h-3.5 w-3.5" />
@@ -683,7 +754,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
               {recordedUrl && (
                 <a
                   href={recordedUrl}
-                  download={`cat-on-duty-${sceneStyle}-${promoTheme}-${videoToy}.${recordedExt}`}
+                  download={`${baseExportName}.${recordedExt}`}
                   className="inline-flex items-center gap-1.5 font-medium text-sky-400 hover:text-sky-300"
                 >
                   <Download className="h-3.5 w-3.5" />
@@ -711,7 +782,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
               <div className="flex justify-center">
                 <img
                   src={gifUrl}
-                  alt="Cat on Duty macOS menu bar GIF"
+                  alt="Cat on Duty promo GIF"
                   className="max-h-60 rounded-lg border border-zinc-800 object-contain"
                 />
               </div>
@@ -720,69 +791,100 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
         </div>
       </section>
 
-      {/* 2. Ready-to-Download Promotional Images */}
+      {/* 2. Live-Rendered v5.2 Real-Sprite Social Media Posters */}
       <section className="space-y-4">
-        <div className="flex items-center gap-2.5">
-          <ImageIcon className="h-4 w-4 text-sky-400" />
-          <div>
-            <h2 className="text-sm font-medium text-zinc-100">
-              社交媒体高清配图 (一键下载)
-            </h2>
-            <p className="text-xs text-zinc-400">
-              已按小红书 3:4 封面、横版 16:9 头图、1:1 正方形卡片尺寸生成，可直接配文案发布。
-            </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <ImageIcon className="h-4 w-4 text-sky-400" />
+            <div>
+              <h2 className="text-sm font-medium text-zinc-100">
+                v{APP_VERSION} 社交媒体高清配图 & 一图领养指南（四花色真机原画实时合成）
+              </h2>
+              <p className="text-xs text-zinc-400">
+                含「一图领养指南」（直接发给朋友，丢给 WorkBuddy 就能自动装小猫）及三张社媒尺寸海报；切换上方花色 / 深浅主题 / 追逐物实时刷新。
+              </p>
+            </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {POSTER_ASSETS.map((asset) => (
-            <div
-              key={asset.id}
-              className="flex flex-col justify-between overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/70"
-            >
-              <div className="flex items-center justify-center bg-zinc-950/70 p-3">
-                <img
-                  src={asset.src}
-                  alt={asset.title}
-                  referrerPolicy="no-referrer"
-                  className={`max-h-72 w-full rounded-xl object-cover ${asset.aspectClass}`}
-                />
-              </div>
-              <div className="space-y-3 p-4">
-                <div>
-                  <div className="text-sm font-medium text-zinc-100">{asset.title}</div>
-                  <div className="mt-0.5 text-xs text-zinc-400">{asset.subtitle}</div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {POSTER_SPECS.map((spec) => {
+            const src = posterUrls[spec.id];
+            const filename = `cat-on-duty-v${APP_VERSION}-${spec.filenameSuffix}-${promoBreed}-${promoTheme}.png`;
+            return (
+              <div
+                key={spec.id}
+                className={`flex flex-col justify-between overflow-hidden rounded-2xl border bg-zinc-900/70 ${
+                  spec.id === 'adopt'
+                    ? 'border-emerald-500/45 ring-1 ring-emerald-500/20'
+                    : 'border-zinc-800'
+                }`}
+              >
+                <div className="flex items-center justify-center bg-zinc-950/70 p-3">
+                  {src ? (
+                    <img
+                      src={src}
+                      alt={spec.title}
+                      className={`max-h-[420px] w-full rounded-xl object-contain ${spec.aspectClass}`}
+                    />
+                  ) : (
+                    <div
+                      className={`flex max-h-[420px] w-full items-center justify-center rounded-xl bg-zinc-900 text-xs text-zinc-500 ${spec.aspectClass}`}
+                    >
+                      渲染高清海报中...
+                    </div>
+                  )}
                 </div>
-                <a
-                  href={asset.src}
-                  download={asset.filename}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 py-2 text-xs font-medium text-zinc-100 transition hover:bg-zinc-700"
-                >
-                  <Download className="h-3.5 w-3.5 text-sky-400" />
-                  <span>下载图片</span>
-                </a>
+                <div className="space-y-3 p-4">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-zinc-100">{spec.title}</span>
+                      <span className="font-mono text-[10px] text-zinc-500 tabular-nums shrink-0">
+                        {spec.width}×{spec.height}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-xs text-zinc-400">{spec.subtitle}</div>
+                  </div>
+                  <a
+                    href={src || undefined}
+                    download={filename}
+                    aria-disabled={!src}
+                    className={`flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition ${
+                      spec.id === 'adopt'
+                        ? 'bg-emerald-500 text-zinc-950 font-semibold hover:bg-emerald-400'
+                        : 'border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700'
+                    } ${!src ? 'pointer-events-none opacity-50' : ''}`}
+                  >
+                    <Download
+                      className={`h-3.5 w-3.5 ${
+                        spec.id === 'adopt' ? 'text-zinc-950' : 'text-sky-400'
+                      }`}
+                    />
+                    <span>{spec.id === 'adopt' ? '下载一图领养指南 (.png)' : '下载无损 PNG'}</span>
+                  </a>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
-      {/* 3. Multi-Platform Copywriting Templates */}
+      {/* 3. Multi-Platform v5.2 Copywriting Templates */}
       <section className="space-y-4">
         <div className="flex items-center gap-2.5">
           <Megaphone className="h-4 w-4 text-amber-400" />
           <div>
             <h2 className="text-sm font-medium text-zinc-100">
-              多平台推荐文案模板 (点击一键复制)
+              v{APP_VERSION} 多平台推荐文案模板（点击一键复制）
             </h2>
             <p className="text-xs text-zinc-400">
-              根据不同平台调性定制：小红书突出可爱治愈与小白体验，即刻/V2EX 突出精准判态黑科技。
+              已全面同步至 v{APP_VERSION}（四花色、丝滑伸懒腰、自定义起名「{petProfile.petName}」、macOS & Windows 11 双端上线）。
             </p>
           </div>
         </div>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {COPY_TEMPLATES.map((tpl) => {
+          {copyTemplates.map((tpl) => {
             const isCopied = copiedId === tpl.id;
             return (
               <div

@@ -149,13 +149,12 @@ public sealed class SignalMonitor
             }
             catch (Exception ex)
             {
-                // Transient IO errors (e.g. file moved/locked/shrunk) yield safe defaults for this tick.
                 CrashLogger.LogRuntime($"SignalMonitor transient file read warning ({latestFilePath}): {ex.GetType().Name}: {ex.Message}");
             }
         }
 
         double effectiveCalmAfterSec = ComputeEffectiveCalmAfterSec();
-        bool isActive = tailType is "toolRunning" or "justSent" || tokenDelta > 0;
+        bool isActive = workBuddyRunning && (tailType is "toolRunning" or "justSent" || tokenDelta > 0);
 
         return new ProbeResult
         {
@@ -184,8 +183,7 @@ public sealed class SignalMonitor
                 isActive = result.IsActive,
                 tailType = result.TailType,
                 tokenDelta = result.TokenDelta,
-                totalTokens = result.TotalTokens,
-                effectiveCalmAfterSec = result.EffectiveCalmAfterSec
+                totalTokens = result.TotalTokens
             }
         };
         return JsonSerializer.Serialize(msg, CompactJsonOptions);

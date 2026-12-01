@@ -3,23 +3,28 @@ import Foundation
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, MenuBarCatControllerDelegate {
     private var settings = AppSettings.load()
+    private let petStore = PetProfileStore()
     private var menuBarCat: MenuBarCatController?
     private var menu: NSMenu!
     private let monitor = WorkBuddyMonitor()
     private var appNapActivity: NSObjectProtocol?
 
     private var currentState: CatState = .idle
+    private var hasHandledInitialReady = false
     private var lastSignal = HostSignalPayload(
         workBuddyRunning: false,
         isActive: false,
         tailType: .none,
         tokenDelta: 0,
-        totalTokens: 0,
-        effectiveCalmAfterSec: 4.0
+        totalTokens: 0
     )
 
     // Dynamic menu items synced in menuNeedsUpdate(_:)
     private var statusHeaderItem: NSMenuItem!
+    private var petSummaryItem: NSMenuItem!
+    private var petTokenItem: NSMenuItem!
+    private var petGrowthToggleItem: NSMenuItem!
+    private var breedItems: [String: NSMenuItem] = [:]
     private var themeAutoItem: NSMenuItem!
     private var themeDarkItem: NSMenuItem!
     private var themeLightItem: NSMenuItem!
@@ -71,10 +76,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, MenuBa
         settings.save()
     }
 
+    private func formattedWorkBuddySummary() -> String {
+        if lastSignal.workBuddyRunning && lastSignal.isActive {
+            return "WorkBuddy 干活燃脂中"
+        }
+        if lastSignal.workBuddyRunning {
+            return "WorkBuddy 在线待命"
+        }
+        return "WorkBuddy 未运行"
+    }
+
     private func refreshTooltip() {
-        let wbText = lastSignal.workBuddyRunning ? "WorkBuddy 在线" : "WorkBuddy 未运行"
-        let tokenText = lastSignal.totalTokens > 0 ? " · Tokens \(lastSignal.totalTokens)" : ""
-        menuBarCat?.updateTooltip("Cat on Duty v5.1 — \(currentState.displayLabel) (\(wbText)\(tokenText))")
+        let pet = petStore.summary
+        let wbText = formattedWorkBuddySummary()
+        menuBarCat?.updateTooltip("Cat on Duty v5.2 — \(pet.formatMenuHeader()) · \(currentState.displayLabel) (\(wbText))")
     }
 
     // MARK: - Native Menu Bar Dropdown (NSMenu)
@@ -83,9 +98,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, MenuBa
         let m = NSMenu(title: "Cat on Duty")
         m.delegate = self
 
-        statusHeaderItem = NSMenuItem(title: "Cat on Duty v5.1 · 启动中…", action: nil, keyEquivalent: "")
+        statusHeaderItem = NSMenuItem(title: "Cat on Duty v5.2 · 启动中…", action: nil, keyEquivalent: "")
         statusHeaderItem.isEnabled = false
         m.addItem(statusHeaderItem)
+
+        petSummaryItem = NSMenuItem(title: petStore.summary.formatMenuHeader(), action: nil, keyEquivalent: "")
+        petSummaryItem.isEnabled = false
+        m.addItem(petSummaryItem)
+
+        m.addItem(.separator())
+
+        // Cat Breed submenu (v5.2 4 polished breeds)
+        let breedMenu = NSMenu()
+        let breeds: [(id: String, label: String)] = [
+            ("classic", "经典剪影（原版纯色）"),
+            ("tuxedo", "奶牛猫（黑白礼服）"),
+            ("orange", "大橘（暖橘虎斑）"),
+            ("calico", "三花（奶白橘黑）"),
+        ]
+        for entry in breeds {
+            let item = makeItem(entry.label, action: #selector(handleSelectBreed(_:)))
+            item.representedObject = entry.id
+            breedItems[entry.id] = item
+            breedMenu.addItem(item)
+        }
+        let breedRoot = NSMenuItem(title: "品种花色", action: nil, keyEquivalent: "")
+        breedRoot.submenu = breedMenu
+        m.addItem(breedRoot)
+
+        // Pet Growth submenu
+        let growthMenu = NSMenu()
+        petTokenItem = NSMenuItem(title: petStore.summary.formatTokenLine(), action: nil, keyEquivalent: "")
+        petTokenItem.isEnabled = false
+        growthMenu.addItem(petTokenItem)
+        growthMenu.addItem(.separator())
+
+        petGrowthToggleItem = makeItem("启用干活燃脂 / 摸鱼发福", action: #selector(handleTogglePetGrowth(_:)))
+        growthMenu.addItem(petGrowthToggleItem)
+        growthMenu.addItem(makeItem("重置标准体重 (4.20 kg)", action: #selector(handleResetWeight(_:))))
+
+        let growthRoot = NSMenuItem(title: "桌宠养成", action: nil, keyEquivalent: "")
+        growthRoot.submenu = growthMenu
+        m.addItem(growthRoot)
+
         m.addItem(.separator())
 
         // Toy switcher
@@ -151,9 +206,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, MenuBa
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        let wbLabel = lastSignal.workBuddyRunning ? "WorkBuddy 在线" : "WorkBuddy 未运行"
+        let wbLabel = formattedWorkBuddySummary()
         let tokenLabel = lastSignal.totalTokens > 0 ? " · \(lastSignal.totalTokens) tok" : ""
         statusHeaderItem.title = "\(currentState.displayLabel) · \(wbLabel)\(tokenLabel)"
+
+        let pet = petStore.summary
+        petSummaryItem.title = "\(pet.formatMenuHeader()) · \(pet.breedLabel)"
+        petTokenItem.title = pet.formatTokenLine()
+        petGrowthToggleItem.state = pet.growthEnabled ? .on : .off
+
+        for (breedId, item) in breedItems {
+            item.state = (pet.breed == breedId) ? .on : .off
+        }
 
         themeAutoItem.state = (settings.themeMode == .auto) ? .on : .off
         themeDarkItem.state = (settings.themeMode == .dark) ? .on : .off
@@ -167,6 +231,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, MenuBa
     }
 
     // MARK: - Actions
+
+    @objc private func handleSelectBreed(_ sender: NSMenuItem) {
+        guard let breedId = sender.representedObject as? String else { return }
+        menuBarCat?.pushPetAction(action: "setBreed", value: breedId)
+    }
+
+    @objc private func handleTogglePetGrowth(_ sender: NSMenuItem) {
+        let nextEnabled = !petStore.summary.growthEnabled
+        menuBarCat?.pushPetAction(action: "setGrowthEnabled", value: nextEnabled)
+    }
+
+    @objc private func handleResetWeight(_ sender: NSMenuItem) {
+        menuBarCat?.pushPetAction(action: "resetWeight")
+    }
 
     @objc private func handleSelectYarn(_ sender: NSMenuItem) {
         settings.toy = .yarn
@@ -219,8 +297,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, MenuBa
     // MARK: - MenuBarCatControllerDelegate
 
     func menuBarCatDidBecomeReady(_ controller: MenuBarCatController, version: String) {
-        controller.pushConfig(settings.hostConfigPayload(isMenuBarDark: controller.isMenuBarDark))
+        guard !hasHandledInitialReady else { return }
+        hasHandledInitialReady = true
+        if let profileMessage = petStore.buildHostPetProfileMessageJSON() {
+            controller.pushRawJSONMessage(profileMessage)
+        }
         monitor.triggerImmediatePoll()
+        refreshTooltip()
     }
 
     func menuBarCat(_ controller: MenuBarCatController, didUpdateState state: CatState, width: CGFloat) {
@@ -232,6 +315,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, MenuBa
         if settings.themeMode == .auto {
             controller.pushConfig(settings.hostConfigPayload(isMenuBarDark: isDark))
         }
+    }
+
+    func menuBarCat(_ controller: MenuBarCatController, didSyncPetProfile payload: [String: Any]) {
+        petStore.save(payloadDict: payload)
+        refreshTooltip()
     }
 
     // MARK: - Error Alert

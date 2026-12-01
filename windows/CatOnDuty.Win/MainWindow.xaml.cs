@@ -20,6 +20,7 @@ public partial class MainWindow : Window
 
     private readonly AppConfig _config;
     private readonly SignalMonitor _signalMonitor;
+    private readonly PetProfileStore _petStore;
     private readonly string _distPath;
 
     private CancellationTokenSource? _probeCts;
@@ -32,8 +33,16 @@ public partial class MainWindow : Window
     private bool _isExiting;
     private int _webViewFailureCount;   // WebView2 渲染/浏览器进程连续崩溃次数
     private int _dwmLossCount;          // 桌面合成失效次数（仅用于日志限流）
+    private volatile ProbeResult? _latestProbe;
 
     // Context menu checkable items
+    private MenuItem? _petStatusItem;
+    private MenuItem? _petTokensItem;
+    private MenuItem? _breedClassicItem;
+    private MenuItem? _breedTuxedoItem;
+    private MenuItem? _breedOrangeItem;
+    private MenuItem? _breedCalicoItem;
+    private MenuItem? _growthToggleItem;
     private MenuItem? _toyYarnItem;
     private MenuItem? _toyFishItem;
     private MenuItem? _scale1Item;
@@ -54,6 +63,7 @@ public partial class MainWindow : Window
 
         _config = AppConfig.Load();
         _signalMonitor = new SignalMonitor();
+        _petStore = new PetProfileStore();
         _distPath = ResolveDistPath();
 
         WebView.DefaultBackgroundColor = DrawingColor.Transparent;
@@ -363,6 +373,7 @@ public partial class MainWindow : Window
                     try
                     {
                         var probe = _signalMonitor.ProbeOnce();
+                        _latestProbe = probe;
                         var json = SignalMonitor.ToSignalMessageJson(probe);
                         PostJsonToFrontend(json);
                     }
@@ -390,6 +401,7 @@ public partial class MainWindow : Window
             try
             {
                 var probe = _signalMonitor.ProbeOnce();
+                _latestProbe = probe;
                 var json = SignalMonitor.ToSignalMessageJson(probe);
                 PostJsonToFrontend(json);
             }
@@ -483,6 +495,14 @@ public partial class MainWindow : Window
             case "contextMenu":
                 HandleContextMenuMessage(root);
                 break;
+
+            case "petProfileSync":
+                if (root.TryGetProperty("payload", out var petPayload))
+                {
+                    _petStore.SaveFromPayloadElement(petPayload);
+                    Dispatcher.InvokeAsync(SyncMenuChecks);
+                }
+                break;
         }
     }
 
@@ -500,6 +520,11 @@ public partial class MainWindow : Window
         if (!_initialSignalPushed)
         {
             _initialSignalPushed = true;
+            var savedProfileMsg = _petStore.BuildHostPetProfileMessageJson();
+            if (!string.IsNullOrEmpty(savedProfileMsg))
+            {
+                PostJsonToFrontend(savedProfileMsg);
+            }
             PushSignalImmediately();
         }
     }
@@ -599,6 +624,41 @@ public partial class MainWindow : Window
     {
         var menu = new ContextMenu();
 
+        // 桌宠状态抬头（只读）
+        _petStatusItem = new MenuItem { Header = "Cat on Duty v5.2 · 加载中…", IsEnabled = false };
+        menu.Items.Add(_petStatusItem);
+
+        // 品种花色（v5.2 精修 4 款）
+        var breedMenu = new MenuItem { Header = "品种花色" };
+        _breedClassicItem = new MenuItem { Header = "经典剪影", IsCheckable = true };
+        _breedClassicItem.Click += (_, _) => SendPetAction("setBreed", "classic");
+        _breedTuxedoItem = new MenuItem { Header = "奶牛猫", IsCheckable = true };
+        _breedTuxedoItem.Click += (_, _) => SendPetAction("setBreed", "tuxedo");
+        _breedOrangeItem = new MenuItem { Header = "大橘", IsCheckable = true };
+        _breedOrangeItem.Click += (_, _) => SendPetAction("setBreed", "orange");
+        _breedCalicoItem = new MenuItem { Header = "三花", IsCheckable = true };
+        _breedCalicoItem.Click += (_, _) => SendPetAction("setBreed", "calico");
+        breedMenu.Items.Add(_breedClassicItem);
+        breedMenu.Items.Add(_breedTuxedoItem);
+        breedMenu.Items.Add(_breedOrangeItem);
+        breedMenu.Items.Add(_breedCalicoItem);
+        menu.Items.Add(breedMenu);
+
+        // 桌宠养成
+        var growthMenu = new MenuItem { Header = "桌宠养成" };
+        _petTokensItem = new MenuItem { Header = "今日燃脂 0 · 累计 0 Tokens", IsEnabled = false };
+        growthMenu.Items.Add(_petTokensItem);
+        growthMenu.Items.Add(new Separator());
+        _growthToggleItem = new MenuItem { Header = "启用干活燃脂 / 摸鱼发福", IsCheckable = true };
+        _growthToggleItem.Click += (_, _) => SendPetAction("setGrowthEnabled", !_petStore.Summary.GrowthEnabled);
+        growthMenu.Items.Add(_growthToggleItem);
+        var resetWeightItem = new MenuItem { Header = "重置标准体重 (4.20 kg)" };
+        resetWeightItem.Click += (_, _) => SendPetAction("resetWeight");
+        growthMenu.Items.Add(resetWeightItem);
+        menu.Items.Add(growthMenu);
+
+        menu.Items.Add(new Separator());
+
         // 玩具
         var toyMenu = new MenuItem { Header = "切换玩具" };
         _toyYarnItem = new MenuItem { Header = "毛线球", IsCheckable = true };
@@ -673,6 +733,27 @@ public partial class MainWindow : Window
 
     private void SyncMenuChecks()
     {
+        var pet = _petStore.Summary;
+        if (_petStatusItem != null)
+        {
+            var probe = _latestProbe;
+            var wbSuffix = probe == null
+                ? ""
+                : probe.IsActive
+                    ? " · 干活燃脂中"
+                    : probe.WorkBuddyRunning
+                        ? " · WorkBuddy 在线"
+                        : " · WorkBuddy 离线";
+            _petStatusItem.Header = $"{pet.FormatMenuHeader()}{wbSuffix}";
+        }
+
+        if (_petTokensItem != null) _petTokensItem.Header = pet.FormatTokenLine();
+        if (_breedClassicItem != null) _breedClassicItem.IsChecked = pet.Breed == "classic";
+        if (_breedTuxedoItem != null) _breedTuxedoItem.IsChecked = pet.Breed == "tuxedo";
+        if (_breedOrangeItem != null) _breedOrangeItem.IsChecked = pet.Breed == "orange";
+        if (_breedCalicoItem != null) _breedCalicoItem.IsChecked = pet.Breed == "calico";
+        if (_growthToggleItem != null) _growthToggleItem.IsChecked = pet.GrowthEnabled;
+
         if (_toyYarnItem != null) _toyYarnItem.IsChecked = _config.Toy == "yarn";
         if (_toyFishItem != null) _toyFishItem.IsChecked = _config.Toy == "fish";
 
@@ -693,6 +774,12 @@ public partial class MainWindow : Window
         bool autoStart = AutoStartManager.IsEnabled();
         if (_autoStartItem != null) _autoStartItem.IsChecked = autoStart;
         _trayIcon?.SyncAutoStartChecked(autoStart);
+    }
+
+    private void SendPetAction(string action, object? value = null)
+    {
+        var json = PetProfileStore.BuildPetActionMessageJson(action, value);
+        PostJsonToFrontend(json);
     }
 
     private void UpdateConfig(Action<AppConfig> mutate)

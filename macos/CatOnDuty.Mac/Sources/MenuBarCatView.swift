@@ -29,10 +29,11 @@ protocol MenuBarCatControllerDelegate: AnyObject {
     func menuBarCatDidBecomeReady(_ controller: MenuBarCatController, version: String)
     func menuBarCat(_ controller: MenuBarCatController, didUpdateState state: CatState, width: CGFloat)
     func menuBarCat(_ controller: MenuBarCatController, didChangeMenuBarAppearance isDark: Bool)
+    func menuBarCat(_ controller: MenuBarCatController, didSyncPetProfile payload: [String: Any])
 }
 
-/// Embeds the unified v5.1 `dist/index.html?widget=1&menubar=1` renderer directly inside
-/// the macOS top menu bar (`NSStatusItem.button`) with dynamic width (`42pt` idle <-> `60pt` busy),
+/// Embeds the unified v6.0 `dist/index.html?widget=1&menubar=1` renderer directly inside
+/// the macOS top menu bar (`NSStatusItem.button`) with dynamic width (`42pt` idle <-> `62pt` busy),
 /// transparent backdrop, automatic dark/light menu bar appearance tracking, and the exact same
 /// Host <-> Page JSON bridge as Windows 11.
 final class MenuBarCatController: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
@@ -106,7 +107,7 @@ final class MenuBarCatController: NSObject, WKScriptMessageHandler, WKNavigation
         if let button = statusItem.button {
             button.title = ""
             button.image = NSImage(size: NSSize(width: Self.defaultIdleWidth, height: Self.menuBarHeight))
-            button.toolTip = "Cat on Duty v5.1"
+            button.toolTip = "Cat on Duty v5.2"
             button.addSubview(webView)
 
             let minHeightConstraint = webView.heightAnchor.constraint(greaterThanOrEqualToConstant: Self.menuBarHeight)
@@ -176,11 +177,7 @@ final class MenuBarCatController: NSObject, WKScriptMessageHandler, WKNavigation
         sendEnvelope(Envelope(target: target))
     }
 
-    private func sendEnvelope<T: Encodable>(_ envelope: T) {
-        guard let data = try? JSONEncoder().encode(envelope),
-              let json = String(data: data, encoding: .utf8) else {
-            return
-        }
+    func pushRawJSONMessage(_ json: String) {
         if !isPageReady {
             if pendingMessages.count > 16 {
                 pendingMessages.removeFirst()
@@ -189,6 +186,21 @@ final class MenuBarCatController: NSObject, WKScriptMessageHandler, WKNavigation
             return
         }
         evaluateJSONMessage(json)
+    }
+
+    func pushPetAction(action: String, value: Any? = nil) {
+        guard let json = PetProfileStore.buildPetActionMessageJSON(action: action, value: value) else {
+            return
+        }
+        pushRawJSONMessage(json)
+    }
+
+    private func sendEnvelope<T: Encodable>(_ envelope: T) {
+        guard let data = try? JSONEncoder().encode(envelope),
+              let json = String(data: data, encoding: .utf8) else {
+            return
+        }
+        pushRawJSONMessage(json)
     }
 
     private func evaluateJSONMessage(_ json: String) {
@@ -224,7 +236,7 @@ final class MenuBarCatController: NSObject, WKScriptMessageHandler, WKNavigation
 
         switch type {
         case "ready":
-            let version = (dict["version"] as? String) ?? "5.1"
+            let version = (dict["version"] as? String) ?? "5.2"
             isPageReady = true
             flushPendingMessages()
             delegate?.menuBarCatDidBecomeReady(self, version: version)
@@ -235,6 +247,11 @@ final class MenuBarCatController: NSObject, WKScriptMessageHandler, WKNavigation
             let requestedWidth = cgFloatValue(dict["width"]) ?? (state == .busy ? 60.0 : Self.defaultIdleWidth)
             resizeStatusItem(width: requestedWidth)
             delegate?.menuBarCat(self, didUpdateState: state, width: requestedWidth)
+
+        case "petProfileSync":
+            if let payload = dict["payload"] as? [String: Any] {
+                delegate?.menuBarCat(self, didSyncPetProfile: payload)
+            }
 
         default:
             break

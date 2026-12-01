@@ -5,12 +5,27 @@ import {
   DEFAULT_SLEEP_AFTER_SEC,
   DemoMode,
   MenuBarTheme,
+  PET_DEFAULT_WEIGHT_KG,
+  PetBreedId,
+  PetProfileState,
   SleepAfterSec,
   STRETCH_DURATION_SEC,
   StretchMode,
   ToyType,
 } from '../types/catOnDuty';
 import { parseSessionTail, SAMPLE_JSONL_PRESETS } from '../engine/jsonlParser';
+import {
+  applyWeightDelta,
+  clampWeightKg,
+  createDefaultPetProfile,
+  derivePetStatus,
+  loadLocalPetProfile,
+  normalizePetProfile,
+  sanitizeBreed,
+  sanitizePetName,
+  saveLocalPetProfile,
+  stepPetGrowth,
+} from '../engine/petGrowthEngine';
 
 const STORAGE_TOY_KEY = 'cat_on_duty_chase_toy';
 const STORAGE_THEME_KEY = 'cat_on_duty_theme';
@@ -53,6 +68,9 @@ export function useCatStateMachine() {
   const [sleepCountdown, setSleepCountdown] = useState<number | null>(null);
   const [calmCountdown, setCalmCountdown] = useState<number | null>(null);
 
+  const [petProfile, setPetProfileState] = useState<PetProfileState>(() => loadLocalPetProfile());
+  const [previewWeightKg, setPreviewWeightKg] = useState<number | null>(null);
+
   const lastSeenActivityRef = useRef<number | null>(Date.now());
   const everActiveRef = useRef<boolean>(true);
   const writeIntervalsRef = useRef<number[]>([]);
@@ -72,6 +90,14 @@ export function useCatStateMachine() {
 
   const stateRef = useRef<CatState>(catState);
   stateRef.current = catState;
+
+  const updatePetProfile = useCallback((updater: (prev: PetProfileState) => PetProfileState) => {
+    setPetProfileState((prev) => {
+      const next = updater(prev);
+      saveLocalPetProfile(next);
+      return next;
+    });
+  }, []);
 
   const setChaseToy = useCallback((toy: ToyType) => {
     setChaseToyState(toy);
@@ -135,7 +161,7 @@ export function useCatStateMachine() {
 
   const parsedTail = useMemo(() => parseSessionTail(jsonlText), [jsonlText]);
 
-  // Track intervals between JSONL log updates for adaptive calmAfter window
+  // Track intervals between JSONL log updates for adaptive calmAfter window + token burn simulation
   useEffect(() => {
     const sig = `${parsedTail.totalLines}:${parsedTail.matchedLine ?? ''}`;
     if (prevTailSigRef.current && prevTailSigRef.current !== sig) {
@@ -147,11 +173,14 @@ export function useCatStateMachine() {
         }
       }
       lastTailChangeRef.current = now;
+      if (parsedTail.tailType === 'toolRunning' || parsedTail.tailType === 'justSent') {
+        updatePetProfile((prev) => stepPetGrowth(prev, 'busy', 0, 2400, now));
+      }
     } else if (!prevTailSigRef.current) {
       lastTailChangeRef.current = Date.now();
     }
     prevTailSigRef.current = sig;
-  }, [parsedTail]);
+  }, [parsedTail, updatePetProfile]);
 
   const effectiveCalmAfter = useMemo(() => {
     const intervals = writeIntervalsRef.current;
@@ -160,12 +189,11 @@ export function useCatStateMachine() {
     return Math.min(Math.max(avg * 1.5 + 1.0, 1.5), 8.0);
   }, [parsedTail]);
 
-  // Unified lifecycle loop: busy -> stretchToSit -> idle -> stretchToSleep -> sleep
+  // Unified WorkBuddy lifecycle loop: busy -> stretchToSit -> idle -> stretchToSleep -> sleep
   const runSampleActivity = useCallback(() => {
     const now = Date.now();
     const current = stateRef.current;
 
-    // Wall-clock fallback if browser tab was throttled during a stretch transition
     if (
       (current === 'stretchToSit' || current === 'stretchToSleep') &&
       stretchStartedAtRef.current !== null &&
@@ -177,7 +205,6 @@ export function useCatStateMachine() {
 
     if (demoMode !== 'auto') {
       setCalmCountdown(null);
-      // Allow manual stretch previews to finish cleanly before holding demo state
       if (current === 'stretchToSit' || current === 'stretchToSleep') {
         return;
       }
@@ -201,7 +228,6 @@ export function useCatStateMachine() {
       return;
     }
 
-    // Long inactive / process not running -> peacefully resting in sleep beside toy
     if (!workBuddyRunning) {
       stretchStartedAtRef.current = null;
       idleEnteredAtRef.current = null;
@@ -215,10 +241,8 @@ export function useCatStateMachine() {
       return;
     }
 
-    const running =
-      parsedTail.tailType === 'toolRunning' || parsedTail.tailType === 'justSent';
+    const running = parsedTail.tailType === 'toolRunning' || parsedTail.tailType === 'justSent';
 
-    // Zero-latency wake-up from any non-busy state when a new task arrives
     if (running) {
       lastSeenActivityRef.current = now;
       everActiveRef.current = true;
@@ -249,7 +273,6 @@ export function useCatStateMachine() {
 
       case 'stretchToSit':
       case 'stretchToSleep':
-        // Driven smoothly at 60fps by CatLampCanvas -> finishStretch()
         break;
 
       case 'idle': {
@@ -286,6 +309,15 @@ export function useCatStateMachine() {
     return () => window.clearInterval(id);
   }, [runSampleActivity]);
 
+  // 1s live pet growth ticker
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      updatePetProfile((prev) => stepPetGrowth(prev, stateRef.current, 1.0, 0, now));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [updatePetProfile]);
+
   const appendJsonlLine = useCallback((line: string) => {
     setJsonlText((prev) => (prev.trim() ? `${prev.trimEnd()}\n${line}` : line));
   }, []);
@@ -312,6 +344,121 @@ export function useCatStateMachine() {
     enterStretch('stretchToSleep', mode);
   }, [parsedTail.tailType, enterStretch]);
 
+  // Pet Growth & Electronic Pet Actions
+  const setPetName = useCallback(
+    (name: string) => {
+      updatePetProfile((prev) => ({
+        ...prev,
+        petName: sanitizePetName(name),
+        lastUpdatedAt: Date.now(),
+      }));
+    },
+    [updatePetProfile]
+  );
+
+  const setPetBreed = useCallback(
+    (breed: PetBreedId) => {
+      updatePetProfile((prev) => ({
+        ...prev,
+        breed: sanitizeBreed(breed),
+        lastUpdatedAt: Date.now(),
+      }));
+    },
+    [updatePetProfile]
+  );
+
+  const setGrowthEnabled = useCallback(
+    (enabled: boolean) => {
+      setPreviewWeightKg(null);
+      updatePetProfile((prev) => ({
+        ...prev,
+        growthEnabled: enabled,
+        lastUpdatedAt: Date.now(),
+      }));
+    },
+    [updatePetProfile]
+  );
+
+  const setWeightDirect = useCallback(
+    (kg: number) => {
+      setPreviewWeightKg(null);
+      updatePetProfile((prev) => {
+        const target = clampWeightKg(kg);
+        return applyWeightDelta(
+          { ...prev, growthEnabled: true },
+          target - prev.weightKg,
+          0,
+          0,
+          0,
+          Date.now()
+        );
+      });
+    },
+    [updatePetProfile]
+  );
+
+  const simulateWorkBurn = useCallback(() => {
+    setPreviewWeightKg(null);
+    // Simulate a brisk 50K-token WorkBuddy coding session (-0.60 kg)
+    updatePetProfile((prev) =>
+      applyWeightDelta({ ...prev, growthEnabled: true }, -0.6, 50000, 1200, 0, Date.now())
+    );
+  }, [updatePetProfile]);
+
+  const simulateSlacking = useCallback(() => {
+    setPreviewWeightKg(null);
+    // Simulate an afternoon of happy napping (+0.65 kg)
+    updatePetProfile((prev) =>
+      applyWeightDelta({ ...prev, growthEnabled: true }, 0.65, 0, 0, 7200, Date.now())
+    );
+  }, [updatePetProfile]);
+
+  const simulateOfflineNight = useCallback(() => {
+    setPreviewWeightKg(null);
+    // Simulate leaving the laptop closed overnight (+0.90 kg)
+    updatePetProfile((prev) =>
+      applyWeightDelta({ ...prev, growthEnabled: true }, 0.9, 0, 0, 28800, Date.now())
+    );
+  }, [updatePetProfile]);
+
+  const resetPetWeight = useCallback(() => {
+    setPreviewWeightKg(null);
+    updatePetProfile((prev) => ({
+      ...createDefaultPetProfile(Date.now()),
+      petName: prev.petName,
+      breed: prev.breed,
+      growthEnabled: prev.growthEnabled,
+      totalTokensBurned: prev.totalTokensBurned,
+      todayTokensBurned: prev.todayTokensBurned,
+      todayDate: prev.todayDate,
+      totalActiveSec: prev.totalActiveSec,
+      totalIdleSec: prev.totalIdleSec,
+      unlockedStages: prev.unlockedStages,
+      weightKg: PET_DEFAULT_WEIGHT_KG,
+    }));
+  }, [updatePetProfile]);
+
+  const importPetProfileJson = useCallback(
+    (jsonText: string): boolean => {
+      try {
+        const parsed = JSON.parse(jsonText);
+        const normalized = normalizePetProfile(parsed);
+        setPreviewWeightKg(null);
+        setPetProfileState(normalized);
+        saveLocalPetProfile(normalized);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    []
+  );
+
+  const petDerived = useMemo(
+    () => derivePetStatus(petProfile, catState, previewWeightKg),
+    [petProfile, catState, previewWeightKg]
+  );
+
   return {
     chaseToy,
     setChaseToy,
@@ -336,5 +483,18 @@ export function useCatStateMachine() {
     finishStretch,
     triggerStretchToSit,
     triggerStretchToSleep,
+    petProfile,
+    petDerived,
+    previewWeightKg,
+    setPreviewWeightKg,
+    setPetName,
+    setPetBreed,
+    setGrowthEnabled,
+    setWeightDirect,
+    simulateWorkBurn,
+    simulateSlacking,
+    simulateOfflineNight,
+    resetPetWeight,
+    importPetProfileJson,
   };
 }

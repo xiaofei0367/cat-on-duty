@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { AppWindow, Monitor, Palette, Sparkles } from 'lucide-react';
+import { AppWindow, Heart, Monitor, Palette, Sparkles } from 'lucide-react';
 import {
   APP_VERSION,
   PlatformPreview,
@@ -13,8 +13,9 @@ import { ThreeStatePreview } from './components/ThreeStatePreview';
 import { PromoStudio } from './components/PromoStudio';
 import { DesktopWidgetView } from './components/DesktopWidgetView';
 import { LogoStudio } from './components/LogoStudio';
+import { PetGrowthPanel } from './components/PetGrowthPanel';
 
-type AppTab = 'simulator' | 'promo' | 'logos';
+type AppTab = 'simulator' | 'growth' | 'promo' | 'logos';
 
 const STORAGE_WIN_CONFIG_KEY = 'cat_on_duty_win_widget_v1';
 
@@ -109,6 +110,17 @@ const SimulatorApp: React.FC = () => {
     finishStretch,
     triggerStretchToSit,
     triggerStretchToSleep,
+    petProfile,
+    petDerived,
+    setPetName,
+    setPetBreed,
+    setGrowthEnabled,
+    setWeightDirect,
+    simulateWorkBurn,
+    simulateSlacking,
+    simulateOfflineNight,
+    resetPetWeight,
+    importPetProfileJson,
   } = useCatStateMachine();
 
   return (
@@ -135,12 +147,12 @@ const SimulatorApp: React.FC = () => {
                 </span>
               </div>
               <p className="text-xs text-zinc-400">
-                小猫状态灯 — 看一眼就知道 AI Agent 在不在干活
+                WorkBuddy 桌面小猫状态灯 — 经典剪影 · 奶牛猫 · 大橘 · 三花 4 款逐帧精修花色与丝滑伸懒腰
               </p>
             </div>
           </div>
 
-          <div className="inline-flex rounded-xl border border-zinc-800 bg-zinc-900/90 p-1">
+          <div className="inline-flex flex-wrap rounded-xl border border-zinc-800 bg-zinc-900/90 p-1">
             <button
               type="button"
               onClick={() => setActiveTab('simulator')}
@@ -152,6 +164,18 @@ const SimulatorApp: React.FC = () => {
             >
               <Monitor className="h-3.5 w-3.5" />
               <span>实时状态模拟器</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('growth')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                activeTab === 'growth'
+                  ? 'bg-rose-500/15 text-rose-200 ring-1 ring-rose-500/40'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <Heart className="h-3.5 w-3.5" />
+              <span>花色精修台</span>
             </button>
             <button
               type="button"
@@ -210,10 +234,8 @@ const SimulatorApp: React.FC = () => {
                 </button>
               </div>
 
-              <div className="text-xs text-zinc-400">
-                {platform === 'windows'
-                  ? '支持自由拖动 · 边缘贴边吸附 · 右键 Fluent 菜单 · WorkBuddy 同源状态机'
-                  : '1:1 原生菜单栏实寸 · 点击打开状态菜单'}
+              <div className="font-mono text-xs text-zinc-400 tabular-nums">
+                {petProfile.petName} · 当前花色：{petDerived.breedMeta.name}
               </div>
             </div>
 
@@ -227,11 +249,14 @@ const SimulatorApp: React.FC = () => {
                 workBuddyRunning={workBuddyRunning}
                 calmCountdown={calmCountdown}
                 winConfig={winConfig}
+                petProfile={petProfile}
+                petDerived={petDerived}
                 sharedClockRef={clockRef}
                 onStretchFinish={finishStretch}
                 onTriggerStretchToSit={triggerStretchToSit}
                 onTriggerStretchToSleep={triggerStretchToSleep}
                 onSelectToy={setChaseToy}
+                onSelectBreed={setPetBreed}
                 onToggleTheme={setTheme}
                 onToggleProcess={setWorkBuddyRunning}
                 onChangeConfig={updateWinConfig}
@@ -245,11 +270,14 @@ const SimulatorApp: React.FC = () => {
                 theme={theme}
                 workBuddyRunning={workBuddyRunning}
                 calmCountdown={calmCountdown}
+                petProfile={petProfile}
+                petDerived={petDerived}
                 sharedClockRef={clockRef}
                 onStretchFinish={finishStretch}
                 onTriggerStretchToSit={triggerStretchToSit}
                 onTriggerStretchToSleep={triggerStretchToSleep}
                 onSelectToy={setChaseToy}
+                onSelectBreed={setPetBreed}
                 onToggleTheme={setTheme}
                 onToggleProcess={setWorkBuddyRunning}
               />
@@ -267,21 +295,47 @@ const SimulatorApp: React.FC = () => {
               parsedTail={parsedTail}
               effectiveCalmAfter={effectiveCalmAfter}
               calmCountdown={calmCountdown}
+              petProfile={petProfile}
+              petDerived={petDerived}
               onSetDemoMode={setDemoMode}
               onSetToy={setChaseToy}
               onSetSleepAfter={setSleepAfterSec}
-              onToggleProcess={setWorkBuddyRunning}
+              onToggleWorkBuddy={setWorkBuddyRunning}
               onChangeJsonl={setJsonlText}
               onAppendJsonl={appendJsonlLine}
               onTriggerStretchToSit={triggerStretchToSit}
               onTriggerStretchToSleep={triggerStretchToSleep}
+              onOpenGrowthTab={() => setActiveTab('growth')}
             />
 
-            {/* 3. Three-State Preview Matrix (1:1 & 4x) + PNG Export */}
-            <ThreeStatePreview chaseToy={chaseToy} />
+            {/* 3. Four-State Preview Matrix (1:1 & Magnified) + PNG Export */}
+            <ThreeStatePreview chaseToy={chaseToy} morph={petDerived.morph} />
           </>
+        ) : activeTab === 'growth' ? (
+          <PetGrowthPanel
+            petProfile={petProfile}
+            petDerived={petDerived}
+            catState={catState}
+            chaseToy={chaseToy}
+            theme={theme}
+            onToggleTheme={setTheme}
+            onSetPetName={setPetName}
+            onSetPetBreed={setPetBreed}
+            onSetGrowthEnabled={setGrowthEnabled}
+            onSetWeightDirect={setWeightDirect}
+            onSimulateWorkBurn={simulateWorkBurn}
+            onSimulateSlacking={simulateSlacking}
+            onSimulateOfflineNight={simulateOfflineNight}
+            onResetWeight={resetPetWeight}
+            onImportJson={importPetProfileJson}
+          />
         ) : activeTab === 'promo' ? (
-          <PromoStudio chaseToy={chaseToy} theme={theme} winConfig={winConfig} />
+          <PromoStudio
+            chaseToy={chaseToy}
+            theme={theme}
+            winConfig={winConfig}
+            petProfile={petProfile}
+          />
         ) : (
           <LogoStudio />
         )}

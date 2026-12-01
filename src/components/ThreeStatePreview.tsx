@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Download, Image as ImageIcon, Layers } from 'lucide-react';
 import {
   CatState,
+  PetBodyMorph,
   StretchMode,
   StretchSpriteExport,
   ToyType,
@@ -13,6 +14,7 @@ import { CatLampCanvas } from './CatLampCanvas';
 
 interface ThreeStatePreviewProps {
   chaseToy: ToyType;
+  morph?: PetBodyMorph;
 }
 
 const STATE_CARDS: Array<{
@@ -54,7 +56,7 @@ const STATE_CARDS: Array<{
   },
 ];
 
-export const ThreeStatePreview: React.FC<ThreeStatePreviewProps> = ({ chaseToy }) => {
+export const ThreeStatePreview: React.FC<ThreeStatePreviewProps> = ({ chaseToy, morph }) => {
   const [samples, setSamples] = useState<VerificationSample[] | null>(null);
   const [stretchSprites, setStretchSprites] = useState<StretchSpriteExport[] | null>(null);
   const [spritePreviewDark, setSpritePreviewDark] = useState(true);
@@ -132,6 +134,7 @@ export const ThreeStatePreview: React.FC<ThreeStatePreviewProps> = ({ chaseToy }
                 toy={chaseToy}
                 dark={dark}
                 zoom={1}
+                morph={morph}
               />
               <span className="text-[11px] tabular-nums opacity-55">21:55</span>
             </div>
@@ -150,6 +153,7 @@ export const ThreeStatePreview: React.FC<ThreeStatePreviewProps> = ({ chaseToy }
                 toy={chaseToy}
                 dark={dark}
                 zoom={card.id === 'busy' ? 3.4 : 3.8}
+                morph={morph}
               />
               <span className="absolute bottom-2 left-2.5 font-mono text-[10px] opacity-45 tabular-nums">
                 {card.sizeLabel}

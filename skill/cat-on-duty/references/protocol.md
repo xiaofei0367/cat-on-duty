@@ -1,10 +1,9 @@
-# Cat on Duty v5.1 前端构建与外壳对接规格
+# Cat on Duty v6.0 前端构建与外壳对接规格
 
 - **源码仓库**：`https://github.com/xiaofei0367/cat-on-duty.git`（分支 `main`）
-- **基线提交**：`8c6b1e13054b2f97abfb0dea0310e85c41945fa8`
-- **版本确认**：`package.json` `version = "5.1.0"`；源码常量 `APP_VERSION = '5.1'`（`src/types/catOnDuty.ts:1`）
+- **版本确认**：`package.json` `version = "6.0.0"`；源码常量 `APP_VERSION = '6.0'`（`src/types/catOnDuty.ts:1`）
 - **构建产物目录**：仓库根 `dist/`（`npm install && npm run build` 生成，未入库）
-- **本文档依据**：全部协议字段、类型、默认值、校验逻辑与路径均逐行提取自实际源码及 `tsc && vite build` 生成的 `dist/` 产物，未照搬 README 概览。
+- **本文档依据**：全部协议字段、类型、默认值、校验逻辑与路径均提取自实际源码及 `tsc && vite build` 生成的 `dist/` 产物。
 
 ---
 
@@ -47,22 +46,24 @@
 
 | 外层 `type` 值 | 外层结构 | 路由调用 | 说明 |
 | :--- | :--- | :--- | :--- |
-| `'signal'` | `{ "type": "signal", "payload": HostSignalPayload }` | `pushSignal(obj.payload)` | `payload` 必须存在且 `typeof obj.payload === 'object'`，否则忽略（第 354-355 行） |
-| `'config'` | `{ "type": "config", "payload": HostConfigPayload }` | `setConfig(obj.payload)` | `payload` 必须存在且 `typeof obj.payload === 'object'`，否则忽略（第 356-357 行） |
-| `'triggerStretch'` | `{ "type": "triggerStretch", "target"?: "sit" \| "sleep" }` | `triggerStretch(obj.target === 'sleep' ? 'sleep' : 'sit')` | **无 `payload` 包裹层**，直接读取外层 `target` 字段（第 358-360 行） |
+| `'signal'` | `{ "type": "signal", "payload": HostSignalPayload }` | `pushSignal(obj.payload)` | 推送 WorkBuddy 在线与活跃状态；`payload` 必须为对象 |
+| `'config'` | `{ "type": "config", "payload": HostConfigPayload }` | `setConfig(obj.payload)` | 更新主题、玩具、倍率、毛玻璃、久闲入睡时长（可选含 `breed`） |
+| `'petProfile'` | `{ "type": "petProfile", "payload": PetProfileState }` | `applyHostPetProfile(obj.payload)` | 宿主在首次收到 `ready` 时回放本地持久化的桌宠档案（仅下发一次，避免循环） |
+| `'petAction'` | `{ "type": "petAction", "action": "setBreed" \| "setName" \| "setGrowthEnabled" \| "resetWeight", "value"?: unknown }` | `handlePetAction(action, value)` | 原生右键/菜单栏快捷切换花色、改名、开关养成或重置标准体重（4.20 kg） |
+| `'triggerStretch'` | `{ "type": "triggerStretch", "target"?: "sit" \| "sleep" }` | `triggerStretch(obj.target === 'sleep' ? 'sleep' : 'sit')` | **无 `payload` 包裹层**，直接读取外层 `target` 字段 |
 
 ### B.3 `type: "signal"` 的 `payload` 字段全表（`HostSignalPayload`）
 
-定义于 `src/components/DesktopWidgetView.tsx:20-27`，处理逻辑位于 `pushSignal`（第 188-217 行）与 200ms 生命周期循环（第 249-321 行）：
+v6.0 收窄聚焦成熟稳定的 **WorkBuddy** 监听通道：
 
 | 字段名 | TypeScript 类型 | 是否必填 | 默认/初始行为 | 源码语义与边界细节 |
 | :--- | :--- | :--- | :--- | :--- |
-| `workBuddyRunning` | `boolean \| undefined` | 选填 | 内部 `workBuddyRunningRef` 初始为 `true`（第 132 行） | 仅 `typeof signal.workBuddyRunning === 'boolean'` 时更新缓存（第 190-192 行）；省略时沿用上次值。一旦为 `false`，200ms 循环将立即清零活跃状态并强制切换为 `sleep`（第 263-273 行） |
-| `isActive` | `boolean \| undefined` | 选填 | 缺省视为 `false` | 宿主直接给出的活跃标志。与 `tailType`、`tokenDelta` 构成逻辑或：`active = Boolean(signal.isActive \|\| tailActive \|\| tokenBurst)`（第 204 行） |
-| `tailType` | `TailType \| undefined` (`'toolRunning' \| 'justSent' \| 'msgDone' \| 'none'`) | 选填 | 缺省视为非活跃 | 当值为 `'toolRunning'` 或 `'justSent'` 时令 `tailActive = true`（第 201-202 行）；`'msgDone'`、`'none'` 或省略则 `tailActive = false` |
-| `tokenDelta` | `number \| undefined` | 选填 | 缺省视为 `0` | 当 `typeof signal.tokenDelta === 'number' && signal.tokenDelta > 0` 时令 `tokenBurst = true`（第 203 行），立即唤醒进入 `busy`。**注意**：每次 `pushSignal` 都会覆写 `isActiveRef.current = active`（第 205 行），若下一次推送 `tokenDelta: 0` 且无其他活跃位，即开始冷静倒计时 |
-| `totalTokens` | `number \| undefined` | 选填 | 无 | **源码实测**：已在 `HostSignalPayload` 声明（第 25 行），但 `pushSignal` 函数体内（第 188-217 行）当前**未读取或展示**该字段，属协议预留字段 |
-| `effectiveCalmAfterSec` | `number \| undefined` | 选填 | 内部 `calmAfterSecRef` 初始为 `DEFAULT_CALM_AFTER_SEC`（`4.0` 秒，第 136 行） | 仅当 `typeof === 'number'` 且满足闭区间 `1.0 <= effectiveCalmAfterSec <= 15.0` 时更新 `calmAfterSecRef`（第 193-199 行）；越界值或省略时保持原值 |
+| `workBuddyRunning` | `boolean \| undefined` | 选填 | 内部 `workBuddyRunningRef` 初始为 `true` | WorkBuddy 主进程是否在线。一旦为 `false`，200ms 循环立即清零活跃状态并强制切换为 `sleep` |
+| `isActive` | `boolean \| undefined` | 选填 | 缺省视为 `false` | 宿主直接给出的活跃标志。与 `tailType`、`tokenDelta` 构成逻辑或：`active = Boolean(signal.isActive \|\| tailActive \|\| tokenBurst)` |
+| `tailType` | `TailType \| undefined` (`'toolRunning' \| 'justSent' \| 'msgDone' \| 'none'`) | 选填 | 缺省视为非活跃 | `'toolRunning'` 或 `'justSent'` 时令 `tailActive = true`；`'msgDone'`、`'none'` 或省略则 `tailActive = false` |
+| `tokenDelta` | `number \| undefined` | 选填 | 缺省视为 `0` | 当 `tokenDelta > 0` 时令 `tokenBurst = true` 立即唤醒进入 `busy`，同时驱动 v6.0 养成引擎燃脂减重并累加今日/总燃脂 Token |
+| `totalTokens` | `number \| undefined` | 选填 | 无 | 当前会话累计 Token（由宿主菜单/托盘展示） |
+| `effectiveCalmAfterSec` | `number \| undefined` | 选填 | 内部 `calmAfterSecRef` 初始为 `DEFAULT_CALM_AFTER_SEC`（`4.0` 秒） | 可选覆盖活跃结束后保持奔跑的冷静时长（合法范围 `1.0 <= v <= 12.0`） |
 
 **活跃立即唤醒逻辑（第 207-216 行）**：当 `workBuddyRunningRef.current && active` 为真时，`pushSignal` 在消息到达瞬间（不等 200ms 定时器）立刻更新 `lastActiveAtRef = now`、`everActiveRef = true`、取消正在进行的伸懒腰（`stretchStartedAtRef = null`）与久闲计时（`idleEnteredAtRef = null`）、清空 `calmCountdown`，并立即切回 `catState = 'busy'`。
 
@@ -84,14 +85,15 @@
 
 ## C. 前端主动发出的 `window.chrome.webview.postMessage` 完整列表
 
-全仓库仅 `src/components/DesktopWidgetView.tsx:90-96` 定义了封装函数 `postToHost`（内部调用 `window.chrome?.webview?.postMessage(payload)`，非 WebView2 环境下异常被 `try/catch` 静默吞掉）。主动外发消息共 **4 种**：
+全仓库仅 `src/components/DesktopWidgetView.tsx` 定义了封装函数 `postToHost`（内部调用 `window.chrome?.webview?.postMessage(payload)` 或 `window.webkit?.messageHandlers?.catOnDuty?.postMessage(payload)`）。主动外发消息共 **5 种**：
 
-| 消息 `type` | 触发时机与源码行号 | 完整携带字段（JSON 结构） | 字段类型与注意事项 |
+| 消息 `type` | 触发时机 | 完整携带字段（JSON 结构） | 字段类型与注意事项 |
 | :--- | :--- | :--- | :--- |
-| `'ready'` | `DesktopWidgetView.tsx:324-374` 的 `useEffect` 内第 368 行 | `{ "type": "ready", "version": "5.1" }` | `version`: `string`（`APP_VERSION`）。**关键坑点**：该 `useEffect` 依赖数组为 `[pushSignal, setConfig, triggerStretch, theme, toy, scale, glassBackdrop, sleepAfterSec]`（第 374 行），因此不仅首次挂载发送，**每当 `config` 改动任意 5 个配置状态时都会重跑 effect 并再次发送 `ready`**。宿主必须对 `ready` 做幂等防抖，切勿收到 `ready` 后无条件回推导致配置变动循环。 |
-| `'state'` | `DesktopWidgetView.tsx:383-390` 的 `useEffect`（依赖 `[catState, totalW, totalH]`） | `{ "type": "state", "state": CatState, "width": number, "height": number }` | `state`: `'busy' \| 'stretchToSit' \| 'idle' \| 'stretchToSleep' \| 'sleep'`（挂载初态为 `'idle'`，第 114 行）。<br>`width` / `height`: 整数逻辑像素（CSS px），由公式 `zoom = scale * 1.15`、`totalW = Math.ceil(logicalW * zoom + padX * 2)`、`totalH = Math.ceil(BAR_H * zoom + padY * 2)` 计算（第 376-381 行）。首次挂载及每次状态切换/倍率或毛玻璃切换导致尺寸变更时触发。 |
-| `'dragStart'` | `DesktopWidgetView.tsx:396-400`，根容器 `onPointerDown` 且 `e.button === 0`（鼠标左键/主指针按下） | `{ "type": "dragStart" }` | **不携带任何坐标字段**（无 `clientX`/`clientY`/`screenX`/`screenY`）。宿主直接调用 Win32 `ReleaseCapture` + `SendMessage(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0)` 启动系统原生拖拽即可。 |
-| `'contextMenu'` | `DesktopWidgetView.tsx:401-408`，根容器 `onContextMenu`（先执行 `e.preventDefault()` 屏蔽 WebView2 默认右键菜单） | `{ "type": "contextMenu", "clientX": number, "clientY": number }` | `clientX = Math.round(e.clientX)`，`clientY = Math.round(e.clientY)`，均为相对于 WebView2 客户区左上角的整数 CSS 像素坐标；宿主弹出 Win32/WPF 菜单时需按窗口 DPI 缩放并换算为屏幕坐标。 |
+| `'ready'` | `DesktopWidgetView.tsx` 首次挂载 | `{ "type": "ready", "version": "6.0" }` | `version`: `string`（`APP_VERSION`）。仅首次挂载发送一次；宿主应在此回放一次 `petProfile` 并保持幂等处理。 |
+| `'state'` | 状态或窗口尺寸变更 | `{ "type": "state", "state": CatState, "width": number, "height": number }` | `state`: 五态之一；`width` / `height`: 逻辑像素尺寸，随体型档位（Lv.4/Lv.5 略宽）及倍率自动更新。 |
+| `'petProfileSync'` | 节流同步（约每 30 秒、关键档位/操作变更或 `pagehide`） | `{ "type": "petProfileSync", "payload": PetProfileState }` | 前端权威养成档案，Windows 写入 `%APPDATA%\CatOnDuty\pet-profile.json`，macOS 写入 `~/Library/Application Support/CatOnDuty/pet-profile.json`。 |
+| `'dragStart'` | 根容器左键按下（`e.button === 0`） | `{ "type": "dragStart" }` | Windows 宿主直接调用 Win32 `ReleaseCapture` + `WM_NCLBUTTONDOWN(HTCAPTION)` 启动原生拖拽。 |
+| `'contextMenu'` | 根容器右键点击 | `{ "type": "contextMenu", "clientX": number, "clientY": number }` | 客户区整数 CSS 像素坐标，Windows 宿主弹出原生右键菜单。 |
 
 ### 附：`state` 消息上报尺寸速查表（源码公式精确计算）
 
@@ -137,7 +139,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `DEFAULT_CALM_AFTER_SEC` | `4.0` | 秒 | 活跃信号消失后保持奔跑的默认冷静时长（`useCatStateMachine` 无历史样本时，及 `DesktopWidgetView` 初始 `calmAfterSecRef`） | `src/types/catOnDuty.ts:27`；`src/components/DesktopWidgetView.tsx:136` |
 | `effectiveCalmAfter`（自适应冷静窗口） | 采样间隔 `0.05 < dtSec < 30`；保留最近 `6` 个样本（`slice(-5)` 追加）；`Math.min(Math.max(avg * 1.5 + 1.0, 1.5), 8.0)` | 秒 | 模拟器状态机根据 `.jsonl` 写入频率动态调整冷静期（钳制在 `[1.5, 8.0]` 秒）；C# 外壳可复用此算法算好后通过 `signal.effectiveCalmAfterSec` 下发 | `src/hooks/useCatStateMachine.ts:139-161` |
-| `effectiveCalmAfterSec` 接收钳制区间 | `[1.0, 15.0]`（越界静默忽略） | 秒 | `DesktopWidgetView.pushSignal` 对宿主下发冷静时长的合法范围校验 | `src/components/DesktopWidgetView.tsx:193-199` |
+| `effectiveCalmAfterSec` 接收钳制区间 | `[1.0, 90.0]`（越界静默忽略） | 秒 | `DesktopWidgetView.pushSignal` 对宿主下发冷静时长的合法范围校验（v5.2 放宽至 90s 以兼容豆包工作防断流） | `src/components/DesktopWidgetView.tsx` |
 | `STRETCH_DURATION_SEC` | `2.6` | 秒 | `stretchToSit` 与 `stretchToSleep` 伸懒腰转场标准总时长 | `src/types/catOnDuty.ts:28`；`src/components/CatLampCanvas.tsx:122` |
 | 伸懒腰墙钟兜底超时 | `(STRETCH_DURATION_SEC + 0.15) * 1000` = `2750` | 毫秒 | 防止 WebView 后台节流 `requestAnimationFrame` 时卡死在伸展态，由定时循环强制调用 `finishStretch` | `src/hooks/useCatStateMachine.ts:172`；`src/components/DesktopWidgetView.tsx:257` |
 | `DEFAULT_SLEEP_AFTER_SEC` | `180`（可选 `15 \| 60 \| 180 \| 300`） | 秒 | 处于 `idle` 状态超过该时长后自动进入 `stretchToSleep` → `sleep` | `src/types/catOnDuty.ts:11,29`；`src/components/DesktopWidgetView.tsx:308-311` |

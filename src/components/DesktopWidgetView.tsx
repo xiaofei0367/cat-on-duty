@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   APP_VERSION,
   BAR_H,
@@ -6,6 +6,9 @@ import {
   DEFAULT_CALM_AFTER_SEC,
   DEFAULT_SLEEP_AFTER_SEC,
   MenuBarTheme,
+  PET_DEFAULT_WEIGHT_KG,
+  PetBreedId,
+  PetProfileState,
   SleepAfterSec,
   STRETCH_DURATION_SEC,
   StretchMode,
@@ -15,6 +18,18 @@ import {
 } from '../types/catOnDuty';
 import { AnimationClock } from '../hooks/useCatStateMachine';
 import { widthForState } from '../engine/catRenderer';
+import {
+  applyOfflineCatchUp,
+  createDefaultPetProfile,
+  derivePetStatus,
+  loadLocalPetProfile,
+  normalizePetProfile,
+  sanitizeBreed,
+  sanitizePetName,
+  saveLocalPetProfile,
+  stageForWeight,
+  stepPetGrowth,
+} from '../engine/petGrowthEngine';
 import { CatLampCanvas } from './CatLampCanvas';
 
 export interface HostSignalPayload {
@@ -23,7 +38,6 @@ export interface HostSignalPayload {
   tailType?: TailType;
   tokenDelta?: number;
   totalTokens?: number;
-  effectiveCalmAfterSec?: number;
 }
 
 export interface HostConfigPayload {
@@ -32,12 +46,20 @@ export interface HostConfigPayload {
   scale?: WinWidgetScale;
   glassBackdrop?: boolean;
   sleepAfterSec?: SleepAfterSec;
+  breed?: PetBreedId;
+}
+
+export interface HostPetActionPayload {
+  action: 'setBreed' | 'setName' | 'setGrowthEnabled' | 'resetWeight';
+  value?: unknown;
 }
 
 export interface CatOnDutyBridge {
   version: string;
   pushSignal: (signal: HostSignalPayload) => void;
   setConfig: (config: HostConfigPayload) => void;
+  setPetProfile: (profile: Partial<PetProfileState>) => void;
+  dispatchPetAction: (cmd: HostPetActionPayload) => void;
   triggerStretch: (target: 'sit' | 'sleep') => void;
   getState: () => {
     version: string;
@@ -48,6 +70,7 @@ export interface CatOnDutyBridge {
     scale: WinWidgetScale;
     glassBackdrop: boolean;
     sleepAfterSec: SleepAfterSec;
+    petProfile: PetProfileState;
   };
 }
 
@@ -82,6 +105,7 @@ function parseInitialParams(): {
   scale: WinWidgetScale;
   glassBackdrop: boolean;
   sleepAfterSec: SleepAfterSec;
+  breed: PetBreedId | null;
 } {
   const sp = new URLSearchParams(window.location.search);
   const isMenuBar = sp.get('menubar') === '1';
@@ -99,7 +123,9 @@ function parseInitialParams(): {
     rawSleep === 15 || rawSleep === 60 || rawSleep === 180 || rawSleep === 300
       ? rawSleep
       : DEFAULT_SLEEP_AFTER_SEC;
-  return { isMenuBar, theme, toy, scale, glassBackdrop, sleepAfterSec };
+  const rawBreed = sp.get('breed');
+  const breed = rawBreed ? sanitizeBreed(rawBreed) : null;
+  return { isMenuBar, theme, toy, scale, glassBackdrop, sleepAfterSec, breed };
 }
 
 function postToHost(payload: Record<string, unknown>) {
@@ -116,11 +142,11 @@ function postToHost(payload: Record<string, unknown>) {
 }
 
 /**
- * Headless transparent desktop widget view (`?widget=1`) designed to be hosted
- * directly inside a Windows 11 WebView2 (or macOS WKWebView) borderless window.
+ * Headless transparent desktop widget view (`?widget=1`) hosted directly inside
+ * Windows 11 WebView2 or macOS WKWebView (`?widget=1&menubar=1`).
  *
- * Uses the exact v5.1 60fps @2x canvas renderer & 5-stage state machine while
- * accepting live WorkBuddy process / JSONL / token-delta signals from the native host.
+ * Hosts the authoritative v6.0 WorkBuddy state machine + inverted pet growth engine
+ * ("work burns fat, slacking gains weight") + 5-breed anatomy-preserving renderer.
  */
 export const DesktopWidgetView: React.FC = () => {
   const initial = useRef(parseInitialParams()).current;
@@ -135,6 +161,11 @@ export const DesktopWidgetView: React.FC = () => {
   const [stretchMode, setStretchMode] = useState<StretchMode>('fromRun');
   const [calmCountdown, setCalmCountdown] = useState<number | null>(null);
 
+  const [petProfile, setPetProfileState] = useState<PetProfileState>(() => {
+    const loaded = loadLocalPetProfile();
+    return initial.breed ? { ...loaded, breed: initial.breed } : loaded;
+  });
+
   const clockRef = useRef<AnimationClock>({
     chaseTime: 0,
     chaseFrame: 0,
@@ -148,18 +179,47 @@ export const DesktopWidgetView: React.FC = () => {
   stateRef.current = catState;
   const stretchModeRef = useRef<StretchMode>(stretchMode);
   stretchModeRef.current = stretchMode;
+  const petProfileRef = useRef<PetProfileState>(petProfile);
+  petProfileRef.current = petProfile;
+  const lastHostSyncAtRef = useRef<number>(0);
 
   const workBuddyRunningRef = useRef<boolean>(true);
   const isActiveRef = useRef<boolean>(false);
   const everActiveRef = useRef<boolean>(false);
   const lastActiveAtRef = useRef<number | null>(null);
-  const calmAfterSecRef = useRef<number>(DEFAULT_CALM_AFTER_SEC);
   const idleEnteredAtRef = useRef<number | null>(Date.now());
   const stretchStartedAtRef = useRef<number | null>(null);
   const sleepAfterRef = useRef<SleepAfterSec>(sleepAfterSec);
   sleepAfterRef.current = sleepAfterSec;
+  const configSnapshotRef = useRef({ theme, toy, scale, glassBackdrop, sleepAfterSec });
+  configSnapshotRef.current = { theme, toy, scale, glassBackdrop, sleepAfterSec };
 
-  // Enforce 100% transparent backdrop for native WebView2 window composition
+  const syncProfileToHost = useCallback((profile: PetProfileState, force = false) => {
+    const now = Date.now();
+    if (!force && now - lastHostSyncAtRef.current < 15000) return;
+    lastHostSyncAtRef.current = now;
+    saveLocalPetProfile(profile);
+    postToHost({ type: 'petProfileSync', payload: profile });
+  }, []);
+
+  const commitPetProfile = useCallback(
+    (updater: (prev: PetProfileState) => PetProfileState, forceSync = false) => {
+      setPetProfileState((prev) => {
+        const next = updater(prev);
+        petProfileRef.current = next;
+        const stageChanged = stageForWeight(prev.weightKg) !== stageForWeight(next.weightKg);
+        const metaChanged =
+          prev.breed !== next.breed ||
+          prev.petName !== next.petName ||
+          prev.growthEnabled !== next.growthEnabled;
+        syncProfileToHost(next, forceSync || stageChanged || metaChanged);
+        return next;
+      });
+    },
+    [syncProfileToHost]
+  );
+
+  // Enforce 100% transparent backdrop for native WebView2 / WKWebView composition
   useEffect(() => {
     const html = document.documentElement;
     const body = document.body;
@@ -205,52 +265,107 @@ export const DesktopWidgetView: React.FC = () => {
     }
   }, []);
 
-  const pushSignal = useCallback((signal: HostSignalPayload) => {
-    const now = Date.now();
-    if (typeof signal.workBuddyRunning === 'boolean') {
-      workBuddyRunningRef.current = signal.workBuddyRunning;
-    }
-    if (
-      typeof signal.effectiveCalmAfterSec === 'number' &&
-      signal.effectiveCalmAfterSec >= 1.0 &&
-      signal.effectiveCalmAfterSec <= 15.0
-    ) {
-      calmAfterSecRef.current = signal.effectiveCalmAfterSec;
-    }
-
-    const tailActive =
-      signal.tailType === 'toolRunning' || signal.tailType === 'justSent';
-    const tokenBurst = typeof signal.tokenDelta === 'number' && signal.tokenDelta > 0;
-    const active = Boolean(signal.isActive || tailActive || tokenBurst);
-    isActiveRef.current = active;
-
-    if (workBuddyRunningRef.current && active) {
-      lastActiveAtRef.current = now;
-      everActiveRef.current = true;
-      stretchStartedAtRef.current = null;
-      idleEnteredAtRef.current = null;
-      setCalmCountdown(null);
-      if (stateRef.current !== 'busy') {
-        setCatState('busy');
+  const pushSignal = useCallback(
+    (signal: HostSignalPayload) => {
+      const now = Date.now();
+      if (typeof signal.workBuddyRunning === 'boolean') {
+        workBuddyRunningRef.current = signal.workBuddyRunning;
       }
-    }
-  }, []);
 
-  const setConfig = useCallback((cfg: HostConfigPayload) => {
-    if (cfg.theme === 'dark' || cfg.theme === 'light') setTheme(cfg.theme);
-    if (cfg.toy === 'yarn' || cfg.toy === 'fish') setToy(cfg.toy);
-    if (cfg.scale === 1 || cfg.scale === 1.5 || cfg.scale === 2) setScale(cfg.scale);
-    if (typeof cfg.glassBackdrop === 'boolean') setGlassBackdrop(cfg.glassBackdrop);
-    if (
-      cfg.sleepAfterSec === 15 ||
-      cfg.sleepAfterSec === 60 ||
-      cfg.sleepAfterSec === 180 ||
-      cfg.sleepAfterSec === 300
-    ) {
-      setSleepAfterSec(cfg.sleepAfterSec);
-      idleEnteredAtRef.current = Date.now();
-    }
-  }, []);
+      const tailActive =
+        signal.tailType === 'toolRunning' || signal.tailType === 'justSent';
+      const tokenDelta =
+        typeof signal.tokenDelta === 'number' && signal.tokenDelta > 0 ? signal.tokenDelta : 0;
+      const active = Boolean(signal.isActive || tailActive || tokenDelta > 0);
+      isActiveRef.current = active;
+
+      if (tokenDelta > 0) {
+        commitPetProfile((prev) => stepPetGrowth(prev, 'busy', 0, tokenDelta, now));
+      }
+
+      if (workBuddyRunningRef.current && active) {
+        lastActiveAtRef.current = now;
+        everActiveRef.current = true;
+        stretchStartedAtRef.current = null;
+        idleEnteredAtRef.current = null;
+        setCalmCountdown(null);
+        if (stateRef.current !== 'busy') {
+          setCatState('busy');
+        }
+      }
+    },
+    [commitPetProfile]
+  );
+
+  const setConfig = useCallback(
+    (cfg: HostConfigPayload) => {
+      if (cfg.theme === 'dark' || cfg.theme === 'light') setTheme(cfg.theme);
+      if (cfg.toy === 'yarn' || cfg.toy === 'fish') setToy(cfg.toy);
+      if (cfg.scale === 1 || cfg.scale === 1.5 || cfg.scale === 2) setScale(cfg.scale);
+      if (typeof cfg.glassBackdrop === 'boolean') setGlassBackdrop(cfg.glassBackdrop);
+      if (
+        cfg.sleepAfterSec === 15 ||
+        cfg.sleepAfterSec === 60 ||
+        cfg.sleepAfterSec === 180 ||
+        cfg.sleepAfterSec === 300
+      ) {
+        setSleepAfterSec(cfg.sleepAfterSec);
+        idleEnteredAtRef.current = Date.now();
+      }
+      if (cfg.breed) {
+        const nextBreed = sanitizeBreed(cfg.breed);
+        commitPetProfile((prev) => ({ ...prev, breed: nextBreed }), true);
+      }
+    },
+    [commitPetProfile]
+  );
+
+  const setPetProfile = useCallback(
+    (rawProfile: Partial<PetProfileState>) => {
+      const hydrated = applyOfflineCatchUp(normalizePetProfile(rawProfile));
+      petProfileRef.current = hydrated;
+      setPetProfileState(hydrated);
+      syncProfileToHost(hydrated, true);
+    },
+    [syncProfileToHost]
+  );
+
+  const dispatchPetAction = useCallback(
+    (cmd: HostPetActionPayload) => {
+      const now = Date.now();
+      if (cmd.action === 'setBreed') {
+        const breed = sanitizeBreed(cmd.value);
+        commitPetProfile((prev) => ({ ...prev, breed, lastUpdatedAt: now }), true);
+      } else if (cmd.action === 'setName') {
+        const petName = sanitizePetName(cmd.value);
+        commitPetProfile((prev) => ({ ...prev, petName, lastUpdatedAt: now }), true);
+      } else if (cmd.action === 'setGrowthEnabled') {
+        const enabled = Boolean(cmd.value);
+        commitPetProfile(
+          (prev) => ({ ...prev, growthEnabled: enabled, lastUpdatedAt: now }),
+          true
+        );
+      } else if (cmd.action === 'resetWeight') {
+        commitPetProfile(
+          (prev) => ({
+            ...createDefaultPetProfile(now),
+            petName: prev.petName,
+            breed: prev.breed,
+            growthEnabled: prev.growthEnabled,
+            totalTokensBurned: prev.totalTokensBurned,
+            todayTokensBurned: prev.todayTokensBurned,
+            todayDate: prev.todayDate,
+            totalActiveSec: prev.totalActiveSec,
+            totalIdleSec: prev.totalIdleSec,
+            unlockedStages: prev.unlockedStages,
+            weightKg: PET_DEFAULT_WEIGHT_KG,
+          }),
+          true
+        );
+      }
+    },
+    [commitPetProfile]
+  );
 
   const triggerStretch = useCallback(
     (target: 'sit' | 'sleep') => {
@@ -265,7 +380,7 @@ export const DesktopWidgetView: React.FC = () => {
     [enterStretch]
   );
 
-  // 200ms lifecycle clock matching main state machine identically
+  // 200ms WorkBuddy lifecycle clock matching main state machine identically
   useEffect(() => {
     const id = window.setInterval(() => {
       const now = Date.now();
@@ -308,9 +423,9 @@ export const DesktopWidgetView: React.FC = () => {
         case 'busy':
           if (everActiveRef.current && lastActiveAtRef.current !== null) {
             const elapsed = (now - lastActiveAtRef.current) / 1000;
-            const remaining = Math.max(0, calmAfterSecRef.current - elapsed);
+            const remaining = Math.max(0, DEFAULT_CALM_AFTER_SEC - elapsed);
             setCalmCountdown(remaining);
-            if (elapsed > calmAfterSecRef.current) {
+            if (elapsed > DEFAULT_CALM_AFTER_SEC) {
               everActiveRef.current = false;
               enterStretch('stretchToSit', 'fromRun');
             }
@@ -340,23 +455,38 @@ export const DesktopWidgetView: React.FC = () => {
     return () => window.clearInterval(id);
   }, [enterStretch, finishStretch]);
 
-  // Register window.__CAT_ON_DUTY__ bridge + WebView2 PostWebMessage listener
+  // 1s authoritative pet growth loop ("working burns calories, slacking gains weight")
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      commitPetProfile((prev) => stepPetGrowth(prev, stateRef.current, 1.0, 0, now));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [commitPetProfile]);
+
+  // Register window.__CAT_ON_DUTY__ bridge + native WebView message listener (once on mount)
   useEffect(() => {
     const bridge: CatOnDutyBridge = {
       version: APP_VERSION,
       pushSignal,
       setConfig,
+      setPetProfile,
+      dispatchPetAction,
       triggerStretch,
-      getState: () => ({
-        version: APP_VERSION,
-        state: stateRef.current,
-        stretchMode: stretchModeRef.current,
-        theme,
-        toy,
-        scale,
-        glassBackdrop,
-        sleepAfterSec,
-      }),
+      getState: () => {
+        const cfg = configSnapshotRef.current;
+        return {
+          version: APP_VERSION,
+          state: stateRef.current,
+          stretchMode: stretchModeRef.current,
+          theme: cfg.theme,
+          toy: cfg.toy,
+          scale: cfg.scale,
+          glassBackdrop: cfg.glassBackdrop,
+          sleepAfterSec: cfg.sleepAfterSec,
+          petProfile: petProfileRef.current,
+        };
+      },
     };
     window.__CAT_ON_DUTY__ = bridge;
 
@@ -375,6 +505,13 @@ export const DesktopWidgetView: React.FC = () => {
         pushSignal(obj.payload as HostSignalPayload);
       } else if (obj.type === 'config' && obj.payload && typeof obj.payload === 'object') {
         setConfig(obj.payload as HostConfigPayload);
+      } else if (obj.type === 'petProfile' && obj.payload && typeof obj.payload === 'object') {
+        setPetProfile(obj.payload as Partial<PetProfileState>);
+      } else if (obj.type === 'petAction' && typeof obj.action === 'string') {
+        dispatchPetAction({
+          action: obj.action as HostPetActionPayload['action'],
+          value: obj.value,
+        });
       } else if (obj.type === 'triggerStretch') {
         triggerStretch(obj.target === 'sleep' ? 'sleep' : 'sit');
       }
@@ -391,12 +528,17 @@ export const DesktopWidgetView: React.FC = () => {
       window.chrome?.webview?.removeEventListener('message', webViewListener);
       window.removeEventListener('message', windowListener);
     };
-  }, [pushSignal, setConfig, triggerStretch, theme, toy, scale, glassBackdrop, sleepAfterSec]);
+  }, [pushSignal, setConfig, setPetProfile, dispatchPetAction, triggerStretch]);
+
+  const petDerived = useMemo(
+    () => derivePetStatus(petProfile, catState),
+    [petProfile, catState]
+  );
 
   const isMenuBar = initial.isMenuBar;
   const effectiveGlass = isMenuBar ? false : glassBackdrop;
   const zoom = isMenuBar ? 1 : scale * 1.15;
-  const logicalW = widthForState(catState);
+  const logicalW = widthForState(catState, petDerived.morph);
   const padX = isMenuBar ? 2 : effectiveGlass ? 12 : 4;
   const padY = isMenuBar ? 0 : effectiveGlass ? 8 : 4;
   const totalW = Math.ceil(logicalW * zoom + padX * 2);
@@ -449,6 +591,7 @@ export const DesktopWidgetView: React.FC = () => {
           toy={toy}
           dark={isDark}
           zoom={zoom}
+          morph={petDerived.morph}
           calmCountdown={calmCountdown}
           sharedClockRef={clockRef}
           onStretchFinish={finishStretch}

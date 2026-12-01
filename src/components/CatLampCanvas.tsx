@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import {
   BAR_H,
   CatState,
+  PetBodyMorph,
   STRETCH_DURATION_SEC,
   STRETCH_W,
   StretchMode,
@@ -24,6 +25,7 @@ interface CatLampCanvasProps {
   toy: ToyType;
   dark: boolean;
   zoom?: number;
+  morph?: PetBodyMorph;
   calmCountdown?: number | null;
   loopStretchMode?: StretchMode;
   sharedClockRef?: React.MutableRefObject<AnimationClock>;
@@ -37,6 +39,7 @@ export const CatLampCanvas: React.FC<CatLampCanvasProps> = ({
   toy,
   dark,
   zoom = 1,
+  morph,
   calmCountdown = null,
   loopStretchMode,
   sharedClockRef,
@@ -47,6 +50,8 @@ export const CatLampCanvas: React.FC<CatLampCanvasProps> = ({
   const stretchFinishedRef = useRef<boolean>(false);
   const calmCountdownRef = useRef<number | null>(calmCountdown);
   calmCountdownRef.current = calmCountdown;
+  const morphRef = useRef<PetBodyMorph | undefined>(morph);
+  morphRef.current = morph;
   const busySettleRef = useRef<number>(0);
 
   const localClockRef = useRef<AnimationClock>({
@@ -58,7 +63,9 @@ export const CatLampCanvas: React.FC<CatLampCanvasProps> = ({
     sleepTime: 0,
   });
 
-  const logicalW = loopStretchMode ? STRETCH_W : widthForState(state);
+  const logicalW = loopStretchMode
+    ? STRETCH_W + (morph?.extraWidthPt ?? 0)
+    : widthForState(state, morph);
   const backingScale = Math.max(2, zoom * 2);
 
   useEffect(() => {
@@ -87,6 +94,8 @@ export const CatLampCanvas: React.FC<CatLampCanvasProps> = ({
       accumulator += dt;
 
       const clock = sharedClockRef ? sharedClockRef.current : localClockRef.current;
+      const currentMorph = morphRef.current;
+      const cadenceScale = currentMorph?.runSpeedScale ?? 1.0;
 
       // Fixed 60fps step simulation
       while (accumulator >= stepMs) {
@@ -107,7 +116,7 @@ export const CatLampCanvas: React.FC<CatLampCanvasProps> = ({
               if (targetSettle === 0 && busySettleRef.current < 0.004) {
                 busySettleRef.current = 0;
               }
-              const speedFactor = 1 - busySettleRef.current * 0.72;
+              const speedFactor = (1 - busySettleRef.current * 0.72) * cadenceScale;
               clock.chaseTime += (1.0 / 60.0) * speedFactor;
               clock.chaseTick += speedFactor;
               if (clock.chaseTick >= 5) {
@@ -147,7 +156,8 @@ export const CatLampCanvas: React.FC<CatLampCanvasProps> = ({
               toy,
               clock.stretchTime,
               loopStretchMode,
-              1.0
+              1.0,
+              currentMorph
             );
           } else {
             switch (state) {
@@ -160,7 +170,8 @@ export const CatLampCanvas: React.FC<CatLampCanvasProps> = ({
                   toy,
                   clock.chaseTime,
                   clock.chaseFrame,
-                  busySettleRef.current
+                  busySettleRef.current,
+                  currentMorph
                 );
                 break;
               case 'stretchToSit':
@@ -176,18 +187,37 @@ export const CatLampCanvas: React.FC<CatLampCanvasProps> = ({
                   toy,
                   clampedT,
                   mode,
-                  1.0
+                  1.0,
+                  currentMorph
                 );
                 break;
               }
               case 'idle': {
                 const blinkPhase = clock.idleTime % 3.2;
                 const isBlinking = blinkPhase > 2.98;
-                renderSittingFrame(ctx, bank, backingScale, dark, toy, isBlinking, 1.0);
+                renderSittingFrame(
+                  ctx,
+                  bank,
+                  backingScale,
+                  dark,
+                  toy,
+                  isBlinking,
+                  1.0,
+                  currentMorph,
+                  clock.idleTime
+                );
                 break;
               }
               case 'sleep':
-                renderSleepingFrame(ctx, bank, backingScale, dark, toy, clock.sleepTime);
+                renderSleepingFrame(
+                  ctx,
+                  bank,
+                  backingScale,
+                  dark,
+                  toy,
+                  clock.sleepTime,
+                  currentMorph
+                );
                 break;
             }
           }

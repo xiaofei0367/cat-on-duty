@@ -47,7 +47,6 @@ struct HostSignalPayload: Codable, Equatable {
     let tailType: TailType
     let tokenDelta: Int
     let totalTokens: Int
-    let effectiveCalmAfterSec: Double
 }
 
 struct HostConfigPayload: Codable, Equatable {
@@ -64,6 +63,15 @@ struct AppSettings: Codable {
     var sleepAfterSec: Int = 180
 
     private static let storageKey = "com.catonduty.mac.menubar.settings.v51"
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        themeMode = (try? container.decodeIfPresent(MenuBarThemeMode.self, forKey: .themeMode)) ?? .auto
+        toy = (try? container.decodeIfPresent(WidgetToy.self, forKey: .toy)) ?? .yarn
+        sleepAfterSec = (try? container.decodeIfPresent(Int.self, forKey: .sleepAfterSec)) ?? 180
+    }
 
     static func load() -> AppSettings {
         guard let data = UserDefaults.standard.data(forKey: storageKey),

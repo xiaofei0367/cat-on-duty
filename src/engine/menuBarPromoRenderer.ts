@@ -4,6 +4,7 @@ import {
   CatState,
   IDLE_W,
   MenuBarTheme,
+  PetBodyMorph,
   SLEEP_W,
   STRETCH_DURATION_SEC,
   STRETCH_W,
@@ -17,6 +18,7 @@ import {
   renderStretchingFrame,
   SpriteBank,
 } from './catRenderer';
+import { getBreedMeta } from './petGrowthEngine';
 import { smoothstep } from './stretchSprites';
 import { encodeGif, GifFrameInput } from './gifEncoder';
 
@@ -177,7 +179,8 @@ function drawStateSprite(
   toy: ToyType,
   zoom: number,
   busySettle = 0,
-  isSingleState = false
+  isSingleState = false,
+  morph?: PetBodyMorph
 ): { canvas: HTMLCanvasElement; w: number; h: number } {
   const s = state === 'busy' ? smoothstep(busySettle) : 0;
   const logicalW =
@@ -197,7 +200,7 @@ function drawStateSprite(
     switch (state) {
       case 'busy': {
         const frame = Math.floor(localTime * 12) % 6;
-        renderChaseFrame(sctx, bank, zoom, dark, toy, localTime, frame, s);
+        renderChaseFrame(sctx, bank, zoom, dark, toy, localTime, frame, s, morph);
         break;
       }
       case 'stretchToSit': {
@@ -209,27 +212,37 @@ function drawStateSprite(
           toy,
           localTime,
           isSingleState ? 'sit' : 'fromRun',
-          1.0
+          1.0,
+          morph
         );
         break;
       }
       case 'stretchToSleep': {
-        renderStretchingFrame(sctx, bank, zoom, dark, toy, localTime, 'sleep', 1.0);
+        renderStretchingFrame(sctx, bank, zoom, dark, toy, localTime, 'sleep', 1.0, morph);
         break;
       }
       case 'idle': {
         const blink =
           localTime % 3.2 > 2.98 || (localTime > 1.05 && localTime < 1.28);
-        renderSittingFrame(sctx, bank, zoom, dark, toy, blink, 1.0);
+        renderSittingFrame(sctx, bank, zoom, dark, toy, blink, 1.0, morph);
         break;
       }
       case 'sleep': {
-        renderSleepingFrame(sctx, bank, zoom, dark, toy, localTime);
+        renderSleepingFrame(sctx, bank, zoom, dark, toy, localTime, morph);
         break;
       }
     }
   }
   return { canvas: stage, w, h };
+}
+
+function formatSegmentCopy(seg: StoryboardSegment, toy: ToyType): StoryboardSegment {
+  if (toy !== 'fish') return seg;
+  return {
+    ...seg,
+    headline: seg.headline.replace('毛线球', '小鱼干').replace('守球', '守鱼干'),
+    subline: seg.subline.replace('玩具', '小鱼干'),
+  };
 }
 
 function computeBusySettle(seg: StoryboardSegment, localTime: number, isSingleState: boolean): number {
@@ -272,31 +285,50 @@ export function renderMenuBarPromoFrame(
     toy: ToyType;
     forcedState?: PromoCatState;
     winWidget?: WinWidgetRenderOptions;
+    morph?: PetBodyMorph;
+    petName?: string;
   }
 ) {
-  const { style, theme, toy, forcedState, winWidget } = options;
+  const { style, theme, toy, forcedState, winWidget, morph, petName } = options;
   const isDark = theme === 'dark';
 
-  let seg: StoryboardSegment;
+  let rawSeg: StoryboardSegment;
   let localTime: number;
 
   if (forcedState) {
-    seg =
+    rawSeg =
       MENU_BAR_STORYBOARD.find((s) => s.state === forcedState) ??
       MENU_BAR_STORYBOARD[0];
     localTime = elapsed;
   } else {
     const res = getSegmentAt(elapsed % TOTAL_STORYBOARD_SEC);
-    seg = res.seg;
+    rawSeg = res.seg;
     localTime = res.localTime;
   }
+
+  const seg = formatSegmentCopy(rawSeg, toy);
+  const breedLabel = getBreedMeta(morph?.breed ?? 'classic').name;
 
   // Outer canvas background
   ctx.fillStyle = isDark ? '#111215' : '#e5e9f0';
   ctx.fillRect(0, 0, W, H);
 
   if (style === 'menubar-strip') {
-    renderStripScene(ctx, bank, W, H, seg, localTime, isDark, toy, elapsed, Boolean(forcedState));
+    renderStripScene(
+      ctx,
+      bank,
+      W,
+      H,
+      seg,
+      localTime,
+      isDark,
+      toy,
+      elapsed,
+      Boolean(forcedState),
+      morph,
+      breedLabel,
+      petName
+    );
   } else if (style === 'win11-widget') {
     renderWin11WidgetScene(
       ctx,
@@ -309,10 +341,27 @@ export function renderMenuBarPromoFrame(
       toy,
       elapsed,
       Boolean(forcedState),
-      winWidget
+      winWidget,
+      morph,
+      breedLabel,
+      petName
     );
   } else {
-    renderDesktopScene(ctx, bank, W, H, seg, localTime, isDark, toy, elapsed, Boolean(forcedState));
+    renderDesktopScene(
+      ctx,
+      bank,
+      W,
+      H,
+      seg,
+      localTime,
+      isDark,
+      toy,
+      elapsed,
+      Boolean(forcedState),
+      morph,
+      breedLabel,
+      petName
+    );
   }
 }
 
@@ -326,7 +375,10 @@ function renderStripScene(
   isDark: boolean,
   toy: ToyType,
   elapsed: number,
-  isSingleState: boolean
+  isSingleState: boolean,
+  morph?: PetBodyMorph,
+  breedLabel = '经典剪影',
+  petName?: string
 ) {
   const padX = Math.round(W * 0.045);
   const barW = W - padX * 2;
@@ -416,7 +468,8 @@ function renderStripScene(
     toy,
     spriteZoom,
     settle,
-    isSingleState
+    isSingleState,
+    morph
   );
   const catX = Math.round(wifiX - 18 * iconScale - catW);
   const catY = Math.round(barY + (barH - catH) / 2);
@@ -456,7 +509,10 @@ function renderStripScene(
   ctx.textAlign = 'right';
   ctx.fillStyle = isDark ? '#71717a' : '#71717a';
   ctx.font = `500 ${Math.round(badgeFont * 0.9)}px -apple-system, BlinkMacSystemFont, sans-serif`;
-  ctx.fillText(`Cat on Duty v${APP_VERSION}`, barX + barW - 4, footerY);
+  const tagText = petName
+    ? `Cat on Duty v${APP_VERSION} · ${breedLabel}「${petName}」`
+    : `Cat on Duty v${APP_VERSION} · ${breedLabel}`;
+  ctx.fillText(tagText, barX + barW - 4, footerY);
   ctx.restore();
 
   // Progress bar at very bottom (only in multi-state cycle)
@@ -483,7 +539,10 @@ function renderDesktopScene(
   isDark: boolean,
   toy: ToyType,
   elapsed: number,
-  isSingleState: boolean
+  isSingleState: boolean,
+  morph?: PetBodyMorph,
+  breedLabel = '经典剪影',
+  petName?: string
 ) {
   const isPortrait = H > W;
   const margin = Math.round(W * 0.04);
@@ -552,7 +611,8 @@ function renderDesktopScene(
     toy,
     topZoom,
     settle,
-    isSingleState
+    isSingleState,
+    morph
   );
   const topCatX = Math.round(rightX - 118 - topCatW);
   const topCatY = Math.round(frameY + (topBarH - topCatH) / 2);
@@ -619,7 +679,8 @@ function renderDesktopScene(
     toy,
     zoomScale,
     settle,
-    isSingleState
+    isSingleState,
+    morph
   );
   ctx.drawImage(
     zoomCat,
@@ -631,7 +692,10 @@ function renderDesktopScene(
   ctx.textAlign = 'center';
   ctx.fillStyle = seg.accent;
   ctx.font = `700 ${isPortrait ? 18 : 14}px ui-monospace, SFMono-Regular, monospace`;
-  ctx.fillText(seg.badge, callX + callW / 2, callY + callH - (isPortrait ? 86 : 70));
+  const desktopBadge = petName
+    ? `v${APP_VERSION} · ${breedLabel}「${petName}」· ${seg.badge}`
+    : `v${APP_VERSION} · ${breedLabel} · ${seg.badge}`;
+  ctx.fillText(desktopBadge, callX + callW / 2, callY + callH - (isPortrait ? 86 : 70));
 
   ctx.fillStyle = isDark ? '#ffffff' : '#18181b';
   ctx.font = `700 ${isPortrait ? 28 : 24}px -apple-system, BlinkMacSystemFont, sans-serif`;
@@ -685,7 +749,10 @@ function renderWin11WidgetScene(
   toy: ToyType,
   elapsed: number,
   isSingleState: boolean,
-  winWidget?: WinWidgetRenderOptions
+  winWidget?: WinWidgetRenderOptions,
+  morph?: PetBodyMorph,
+  breedLabel = '经典剪影',
+  petName?: string
 ) {
   const isPortrait = H > W;
   const margin = Math.round(W * 0.036);
@@ -807,7 +874,8 @@ function renderWin11WidgetScene(
     toy,
     baseWidgetZoom,
     settle,
-    isSingleState
+    isSingleState,
+    morph
   );
 
   const padX = glassBackdrop ? Math.round(baseWidgetZoom * 8) : 6;
@@ -868,7 +936,10 @@ function renderWin11WidgetScene(
 
   ctx.textAlign = 'left';
   ctx.font = `700 ${isPortrait ? 15 : 13}px ui-monospace, SFMono-Regular, monospace`;
-  ctx.fillText(`WIN11 WIDGET · ${seg.badge}`, capX + capPad + 16, capY + 31);
+  const winBadge = petName
+    ? `v${APP_VERSION} · ${breedLabel}「${petName}」· ${seg.badge}`
+    : `WIN11 v${APP_VERSION} · ${breedLabel} · ${seg.badge}`;
+  ctx.fillText(winBadge, capX + capPad + 16, capY + 31);
 
   ctx.fillStyle = isDark ? '#ffffff' : '#0f172a';
   ctx.font = `700 ${isPortrait ? 24 : 19}px "Segoe UI", -apple-system, sans-serif`;
@@ -940,7 +1011,17 @@ function renderWin11WidgetScene(
   // Tiny 16x16 tray indicator dot for Cat on Duty
   const trayCatX = trayRightX - 102;
   const trayCatY = tbY + Math.round((taskbarH - 16) / 2);
-  const { canvas: miniCat } = drawStateSprite(bank, 'idle', 0, isDark, toy, 0.72);
+  const { canvas: miniCat } = drawStateSprite(
+    bank,
+    'idle',
+    0,
+    isDark,
+    toy,
+    0.72,
+    0,
+    true,
+    morph
+  );
   ctx.drawImage(miniCat, trayCatX - 4, trayCatY + 1);
 
   ctx.restore();
@@ -970,6 +1051,8 @@ export async function generateMenuBarGif(
     aspect?: '16:9' | '3:4';
     forcedState?: PromoCatState;
     winWidget?: WinWidgetRenderOptions;
+    morph?: PetBodyMorph;
+    petName?: string;
     onProgress?: (pct: number) => void;
   }
 ): Promise<Blob> {

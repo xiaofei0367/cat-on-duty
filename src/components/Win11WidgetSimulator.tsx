@@ -15,6 +15,9 @@ import {
   APP_VERSION,
   CatState,
   MenuBarTheme,
+  PetBreedId,
+  PetDerivedStatus,
+  PetProfileState,
   StretchMode,
   ToyType,
   WinWidgetConfig,
@@ -22,6 +25,7 @@ import {
 } from '../types/catOnDuty';
 import { AnimationClock } from '../hooks/useCatStateMachine';
 import { loadSpriteBank } from '../engine/catRenderer';
+import { PET_BREEDS } from '../engine/petGrowthEngine';
 import { generateMenuBarGif } from '../engine/menuBarPromoRenderer';
 import { CatLampCanvas } from './CatLampCanvas';
 
@@ -33,11 +37,14 @@ interface Win11WidgetSimulatorProps {
   workBuddyRunning: boolean;
   calmCountdown: number | null;
   winConfig: WinWidgetConfig;
+  petProfile: PetProfileState;
+  petDerived: PetDerivedStatus;
   sharedClockRef: React.MutableRefObject<AnimationClock>;
   onStretchFinish: (completed: 'stretchToSit' | 'stretchToSleep') => void;
   onTriggerStretchToSit: () => void;
   onTriggerStretchToSleep: () => void;
   onSelectToy: (toy: ToyType) => void;
+  onSelectBreed: (breed: PetBreedId) => void;
   onToggleTheme: (theme: MenuBarTheme) => void;
   onToggleProcess: (running: boolean) => void;
   onChangeConfig: (next: Partial<WinWidgetConfig>) => void;
@@ -56,11 +63,14 @@ export const Win11WidgetSimulator: React.FC<Win11WidgetSimulatorProps> = ({
   workBuddyRunning,
   calmCountdown,
   winConfig,
+  petProfile,
+  petDerived,
   sharedClockRef,
   onStretchFinish,
   onTriggerStretchToSit,
   onTriggerStretchToSleep,
   onSelectToy,
+  onSelectBreed,
   onToggleTheme,
   onToggleProcess,
   onChangeConfig,
@@ -249,6 +259,8 @@ export const Win11WidgetSimulator: React.FC<Win11WidgetSimulatorProps> = ({
         toy: chaseToy,
         aspect: '16:9',
         forcedState: catState,
+        morph: petDerived.morph,
+        petName: petProfile.petName,
         winWidget: {
           xRatio: winConfig.xRatio,
           yRatio: winConfig.yRatio,
@@ -259,7 +271,7 @@ export const Win11WidgetSimulator: React.FC<Win11WidgetSimulatorProps> = ({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `cat-on-duty-win11-${catState}-${theme}-${chaseToy}.gif`;
+      a.download = `cat-on-duty-v${APP_VERSION}-win11-${petProfile.breed}-${catState}-${theme}-${chaseToy}.gif`;
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 5000);
     } finally {
@@ -385,7 +397,9 @@ export const Win11WidgetSimulator: React.FC<Win11WidgetSimulatorProps> = ({
               >
                 W
               </span>
-              <span>{workBuddyRunning ? 'WorkBuddy — cat-on-duty' : 'Desktop · Windows 11'}</span>
+              <span>
+                {workBuddyRunning ? 'WorkBuddy — cat-on-duty' : 'Desktop · Windows 11'}
+              </span>
             </div>
             <div className="flex items-center gap-3.5 opacity-60">
               <span>─</span>
@@ -463,6 +477,7 @@ export const Win11WidgetSimulator: React.FC<Win11WidgetSimulatorProps> = ({
             toy={chaseToy}
             dark={isDark}
             zoom={winConfig.scale * 1.15}
+            morph={petDerived.morph}
             calmCountdown={calmCountdown}
             sharedClockRef={sharedClockRef}
             onStretchFinish={onStretchFinish}
@@ -506,8 +521,34 @@ export const Win11WidgetSimulator: React.FC<Win11WidgetSimulatorProps> = ({
                   : 'border-slate-900/12 bg-white/95 text-slate-900'
               }`}
             >
-              <div className="px-2.5 py-1.5 text-[11px] font-medium opacity-55">
-                Cat on Duty v{APP_VERSION} · Windows 11
+              <div className="px-2.5 py-1.5 text-[11px] font-medium opacity-70">
+                <div>Cat on Duty v{APP_VERSION} · Windows 11</div>
+                <div className="mt-0.5 font-mono text-[10px] opacity-85 tabular-nums">
+                  {petProfile.petName} · {petProfile.weightKg.toFixed(2)}kg · {petDerived.stageMeta.title}
+                </div>
+              </div>
+              <div className={`my-1 h-px ${isDark ? 'bg-white/10' : 'bg-slate-200'}`} />
+
+              <div className="px-2.5 py-1">
+                <div className="mb-1 text-[10px] opacity-60">品种花色</div>
+                <div className="flex flex-wrap gap-1">
+                  {PET_BREEDS.map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => onSelectBreed(b.id)}
+                      className={`rounded px-1.5 py-0.5 text-[10px] transition ${
+                        petProfile.breed === b.id
+                          ? 'bg-emerald-500 text-white'
+                          : isDark
+                            ? 'bg-white/8 text-zinc-300 hover:bg-white/15'
+                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {b.name}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div className={`my-1 h-px ${isDark ? 'bg-white/10' : 'bg-slate-200'}`} />
 

@@ -1,5 +1,5 @@
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
-import { MenuBarTheme, ToyType } from '../types/catOnDuty';
+import { MenuBarTheme, PetBodyMorph, ToyType } from '../types/catOnDuty';
 import { SpriteBank } from './catRenderer';
 import {
   PromoSceneStyle,
@@ -53,6 +53,8 @@ export async function generateMenuBarMp4(
     theme: MenuBarTheme;
     toy: ToyType;
     winWidget?: WinWidgetRenderOptions;
+    morph?: PetBodyMorph;
+    petName?: string;
     onProgress?: (pct: number) => void;
   }
 ): Promise<Blob> {
@@ -114,6 +116,8 @@ export async function generateMenuBarMp4(
       theme: options.theme,
       toy: options.toy,
       winWidget: options.winWidget,
+      morph: options.morph,
+      petName: options.petName,
     });
 
     const timestampUs = i * frameDurationUs;

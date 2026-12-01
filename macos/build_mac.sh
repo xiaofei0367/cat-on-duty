@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# One-click macOS v5.1 .app builder for Cat on Duty
+# One-click macOS v5.2 .app builder for Cat on Duty
 # Usage:
 #   bash macos/build_mac.sh              # Build for current Mac architecture (arm64 or x86_64)
 #   bash macos/build_mac.sh --universal  # Build arm64 + x86_64 Universal binary
@@ -43,7 +43,7 @@ fi
 
 # 1. Ensure unified frontend dist/ exists
 if [[ "${FORCE_WEB}" -eq 1 || ! -f "${REPO_ROOT}/dist/index.html" ]]; then
-  echo "==> Building unified v5.1 web renderer (dist/)..."
+  echo "==> Building unified v5.2 web renderer (dist/)..."
   if ! command -v npm >/dev/null 2>&1; then
     echo "Error: npm not found and dist/index.html is missing. Run 'npm install && npm run build' first." >&2
     exit 1
@@ -70,6 +70,7 @@ mkdir -p "${APP_BUNDLE}/Contents/Resources"
 
 SWIFT_FILES=(
   "${SRC_DIR}/Models.swift"
+  "${SRC_DIR}/PetProfileStore.swift"
   "${SRC_DIR}/DistSchemeHandler.swift"
   "${SRC_DIR}/WorkBuddyMonitor.swift"
   "${SRC_DIR}/MenuBarCatView.swift"
