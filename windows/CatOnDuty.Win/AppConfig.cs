@@ -35,7 +35,9 @@ public sealed class AppConfig
 
     public void Normalize()
     {
-        Toy = Toy == "fish" ? "fish" : "yarn";
+        Toy = Toy is "yarn" or "fish" or "butterfly" or "laser" or "paperplane"
+            ? Toy
+            : "yarn";
         Theme = Theme == "light" ? "light" : "dark";
         Scale = Scale switch
         {

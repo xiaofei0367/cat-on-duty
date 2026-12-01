@@ -1,13 +1,13 @@
-# Cat on Duty v5.2 — macOS 菜单栏原生外壳 (`CatOnDuty.Mac`)
+# Cat on Duty v5.2.2 — macOS 菜单栏原生外壳 (`CatOnDuty.Mac`)
 
-与 Windows 11 桌面悬浮窗外壳（`windows/CatOnDuty.Win/`）共享同一份前端渲染、五态状态机与桌宠养成内核（`dist/index.html?widget=1`），但尊重 macOS 原生体验：**小猫直接住在顶部菜单栏（`NSStatusItem`）里，不弹桌面悬浮窗，也没有 Dock 图标（`LSUIElement = true`）。**
+与 Windows 11 桌面悬浮窗外壳（`windows/CatOnDuty.Win/`）共享同一份前端渲染与五态状态机内核（`dist/index.html?widget=1`），但尊重 macOS 原生体验：**小猫直接住在顶部菜单栏（`NSStatusItem`）里，不弹桌面悬浮窗，也没有 Dock 图标（`LSUIElement = true`）。**
 
 ## 架构要点
 
 - **直接住在菜单栏 (`MenuBarCatView.swift`)**：
   - 将透明 `WKWebView`（`drawsBackground = false`，点击事件透传给原生 `NSStatusBarButton`）直接嵌入 `NSStatusItem.button`。
   - 加载同一份构建产物：`catonduty://app/index.html?widget=1&menubar=1&scale=1&theme=dark&toy=yarn&glass=0&sleepAfter=180`。
-  - 根据状态与体型档位动态伸缩菜单栏宽度：追球工作时 `60–62pt`，伸懒腰 / 蹲坐 / 趴睡时自动收窄为 `42–46pt`。
+  - 根据状态动态伸缩菜单栏宽度：追玩具工作时 `60–62pt`，伸懒腰 / 蹲坐 / 趴睡时自动收窄为 `42–46pt`。
   - 自动监听菜单栏真实明暗外观（`effectiveAppearance`），壁纸或系统深浅色切换时小猫自动适配深/浅外观（也可在菜单中手动锁定）。
   - 启用 `userInitiatedAllowingIdleSystemSleep` 防止 macOS App Nap 暂停 60fps 动画，同时不影响系统正常休眠。
 - **三级 `dist/` 路径解析**（零硬编码路径）：
@@ -15,10 +15,10 @@
   2. `.app` 内置 `Contents/Resources/dist`
   3. 从可执行文件与当前工作目录向上自动查找 `dist/index.html`
 - **专注成熟稳定的 WorkBuddy 信号采集 (`WorkBuddyMonitor.swift`)**：
-  - 通过 `NSWorkspace` + Darwin `proc_listallpids`/`proc_pidpath` 检测主 `WorkBuddy` 进程（排除 `workbuddy-cua` / `workbuddy-cu`），非锁定只读尾部 64KB `~/.workbuddy/projects/*/*.jsonl` 解析 `tailType` 与真实 `usage` token 增量。
-- **v5.2 品种花色与档案持久化 (`PetProfileStore.swift`)**：
+  - 通过 `NSWorkspace` + Darwin `proc_listallpids`/`proc_pidpath` 检测主 `WorkBuddy` 进程（排除 `workbuddy-cua` / `workbuddy-cu`），非锁定只读尾部 64KB `~/.workbuddy/projects/*/*.jsonl` 解析 `tailType`。
+- **v5.2.2 品种花色、5 款玩具与档案持久化 (`PetProfileStore.swift`)**：
   - 前端作为唯一渲染与档案引擎，macOS 外壳将 `petProfileSync` 原子落盘至 `~/Library/Application Support/CatOnDuty/pet-profile.json`，并在启动首次 `ready` 时回放恢复。
-  - 菜单栏下拉菜单提供「品种花色」（经典剪影 / 奶牛猫 / 大橘 / 三花）与快捷配置控制。
+  - 菜单栏下拉菜单提供「品种花色」（经典剪影 / 奶牛猫 / 大橘 / 三花）与「追逐玩具」（毛线球 / 小鱼干 / 蝴蝶 / 激光绿点 / 纸飞机）快捷切换。
 - **与 Windows 端 100% 统一的双向协议**：
   - URL 查询参数用 `sleepAfter`，运行时回推 `config` 消息用 `sleepAfterSec`。
   - 宿主 → 页面：`signal` / `config` / `petProfile` / `petAction` / `triggerStretch`。
@@ -65,4 +65,3 @@ cp -R "macos/build/Cat on Duty.app" /Applications/
 4. **`SKILL.md` 里不要写 macOS 有开机自启**。Swift 外壳没有 LaunchAgent / SMAppService，菜单里也没有该项；只有 Windows 写 `HKCU\...\Run`。
 
 5. **首次构建要 Node 18+**，`npm install` 约 3–5 分钟；不提供预编译 `.app`（未签名会被 Gatekeeper 拦）。
-

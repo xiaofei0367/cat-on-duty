@@ -38,14 +38,11 @@ public partial class MainWindow : Window
 
     // Context menu checkable items
     private MenuItem? _petStatusItem;
-    private MenuItem? _petTokensItem;
     private MenuItem? _breedClassicItem;
     private MenuItem? _breedTuxedoItem;
     private MenuItem? _breedOrangeItem;
     private MenuItem? _breedCalicoItem;
-    private MenuItem? _growthToggleItem;
-    private MenuItem? _toyYarnItem;
-    private MenuItem? _toyFishItem;
+    private readonly Dictionary<string, MenuItem> _toyMenuItems = new();
     private MenuItem? _scale1Item;
     private MenuItem? _scale15Item;
     private MenuItem? _scale2Item;
@@ -626,11 +623,11 @@ public partial class MainWindow : Window
     {
         var menu = new ContextMenu();
 
-        // 桌宠状态抬头（只读）
-        _petStatusItem = new MenuItem { Header = "Cat on Duty v5.2 · 加载中…", IsEnabled = false };
+        // 状态抬头（只读）
+        _petStatusItem = new MenuItem { Header = "Cat on Duty v5.2.2 · 加载中…", IsEnabled = false };
         menu.Items.Add(_petStatusItem);
 
-        // 品种花色（v5.2 精修 4 款）
+        // 品种花色（4 款精修花色）
         var breedMenu = new MenuItem { Header = "品种花色" };
         _breedClassicItem = new MenuItem { Header = "经典剪影", IsCheckable = true };
         _breedClassicItem.Click += (_, _) => SendPetAction("setBreed", "classic");
@@ -646,29 +643,27 @@ public partial class MainWindow : Window
         breedMenu.Items.Add(_breedCalicoItem);
         menu.Items.Add(breedMenu);
 
-        // 桌宠养成
-        var growthMenu = new MenuItem { Header = "桌宠养成" };
-        _petTokensItem = new MenuItem { Header = "今日燃脂 0 · 累计 0 Tokens", IsEnabled = false };
-        growthMenu.Items.Add(_petTokensItem);
-        growthMenu.Items.Add(new Separator());
-        _growthToggleItem = new MenuItem { Header = "启用干活燃脂 / 摸鱼发福", IsCheckable = true };
-        _growthToggleItem.Click += (_, _) => SendPetAction("setGrowthEnabled", !_petStore.Summary.GrowthEnabled);
-        growthMenu.Items.Add(_growthToggleItem);
-        var resetWeightItem = new MenuItem { Header = "重置标准体重 (4.20 kg)" };
-        resetWeightItem.Click += (_, _) => SendPetAction("resetWeight");
-        growthMenu.Items.Add(resetWeightItem);
-        menu.Items.Add(growthMenu);
-
         menu.Items.Add(new Separator());
 
-        // 玩具
+        // 追逐玩具（5 款可选）
         var toyMenu = new MenuItem { Header = "切换玩具" };
-        _toyYarnItem = new MenuItem { Header = "毛线球", IsCheckable = true };
-        _toyYarnItem.Click += (_, _) => UpdateConfig(c => c.Toy = "yarn");
-        _toyFishItem = new MenuItem { Header = "小鱼干", IsCheckable = true };
-        _toyFishItem.Click += (_, _) => UpdateConfig(c => c.Toy = "fish");
-        toyMenu.Items.Add(_toyYarnItem);
-        toyMenu.Items.Add(_toyFishItem);
+        _toyMenuItems.Clear();
+        var toyEntries = new (string Id, string Label)[]
+        {
+            ("yarn", "毛线球"),
+            ("fish", "小鱼干"),
+            ("butterfly", "蝴蝶"),
+            ("laser", "激光绿点"),
+            ("paperplane", "纸飞机"),
+        };
+        foreach (var (toyId, toyLabel) in toyEntries)
+        {
+            var id = toyId;
+            var item = new MenuItem { Header = toyLabel, IsCheckable = true };
+            item.Click += (_, _) => UpdateConfig(c => c.Toy = id);
+            _toyMenuItems[id] = item;
+            toyMenu.Items.Add(item);
+        }
         menu.Items.Add(toyMenu);
 
         // 倍率
@@ -747,22 +742,22 @@ public partial class MainWindow : Window
             var wbSuffix = probe == null
                 ? ""
                 : probe.IsActive
-                    ? " · 干活燃脂中"
+                    ? " · 干活中"
                     : probe.WorkBuddyRunning
                         ? " · WorkBuddy 在线"
                         : " · WorkBuddy 离线";
             _petStatusItem.Header = $"{pet.FormatMenuHeader()}{wbSuffix}";
         }
 
-        if (_petTokensItem != null) _petTokensItem.Header = pet.FormatTokenLine();
         if (_breedClassicItem != null) _breedClassicItem.IsChecked = pet.Breed == "classic";
         if (_breedTuxedoItem != null) _breedTuxedoItem.IsChecked = pet.Breed == "tuxedo";
         if (_breedOrangeItem != null) _breedOrangeItem.IsChecked = pet.Breed == "orange";
         if (_breedCalicoItem != null) _breedCalicoItem.IsChecked = pet.Breed == "calico";
-        if (_growthToggleItem != null) _growthToggleItem.IsChecked = pet.GrowthEnabled;
 
-        if (_toyYarnItem != null) _toyYarnItem.IsChecked = _config.Toy == "yarn";
-        if (_toyFishItem != null) _toyFishItem.IsChecked = _config.Toy == "fish";
+        foreach (var kv in _toyMenuItems)
+        {
+            kv.Value.IsChecked = _config.Toy == kv.Key;
+        }
 
         if (_scale1Item != null) _scale1Item.IsChecked = Math.Abs(_config.Scale - 1.0) < 0.01;
         if (_scale15Item != null) _scale15Item.IsChecked = Math.Abs(_config.Scale - 1.5) < 0.01;

@@ -33,8 +33,7 @@ public sealed class PetProfileSummary
 
     public string FormatMenuHeader()
     {
-        var weightStr = WeightKg.ToString("0.00", CultureInfo.InvariantCulture);
-        return $"{PetName} · {weightStr} kg · Lv.{Stage} {StageTitle}";
+        return $"{PetName} · {BreedDisplayName}";
     }
 
     public string FormatTokenLine()

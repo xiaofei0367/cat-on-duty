@@ -1,6 +1,39 @@
-export const APP_VERSION = '5.2.1';
+export const APP_VERSION = '5.2.2';
 
-export type ToyType = 'yarn' | 'fish';
+export type ToyType =
+  | 'yarn'
+  | 'fish'
+  | 'butterfly'
+  | 'laser'
+  | 'paperplane';
+
+export interface ToyMeta {
+  id: ToyType;
+  name: string;
+  shortName: string;
+  englishName: string;
+}
+
+export const TOY_CATALOG: readonly ToyMeta[] = [
+  { id: 'yarn', name: '毛线球', shortName: '毛线球', englishName: 'Yarn' },
+  { id: 'fish', name: '小鱼干', shortName: '小鱼干', englishName: 'Fish' },
+  { id: 'butterfly', name: '蝴蝶', shortName: '蝴蝶', englishName: 'Butterfly' },
+  { id: 'laser', name: '激光绿点', shortName: '激光绿点', englishName: 'Green Laser' },
+  { id: 'paperplane', name: '纸飞机', shortName: '纸飞机', englishName: 'Paper Plane' },
+] as const;
+
+export function normalizeToy(raw: unknown): ToyType {
+  if (typeof raw === 'string') {
+    const found = TOY_CATALOG.find((item) => item.id === raw);
+    if (found) return found.id;
+  }
+  return 'yarn';
+}
+
+export function getToyMeta(toy: ToyType): ToyMeta {
+  return TOY_CATALOG.find((item) => item.id === toy) ?? TOY_CATALOG[0];
+}
+
 export type CatState = 'busy' | 'stretchToSit' | 'idle' | 'stretchToSleep' | 'sleep';
 export type StretchMode = 'fromRun' | 'sit' | 'sleep' | 'fromSleep';
 export type TailType = 'toolRunning' | 'justSent' | 'msgDone' | 'none';

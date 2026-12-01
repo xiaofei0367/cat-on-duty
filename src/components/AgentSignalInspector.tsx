@@ -1,5 +1,5 @@
 import React from 'react';
-import { Activity, Cpu, FileJson, Moon, Play, Power, Scale, Timer, Upload } from 'lucide-react';
+import { Activity, Cpu, FileJson, Moon, Palette, Play, Power, Timer, Upload } from 'lucide-react';
 import {
   CatState,
   DemoMode,
@@ -7,6 +7,7 @@ import {
   PetDerivedStatus,
   PetProfileState,
   SleepAfterSec,
+  TOY_CATALOG,
   ToyType,
 } from '../types/catOnDuty';
 import { SAMPLE_JSONL_PRESETS } from '../engine/jsonlParser';
@@ -53,7 +54,7 @@ const DEMO_LABELS: Record<DemoMode, string> = {
 const STATE_INFO: Record<CatState, { label: string; desc: string }> = {
   busy: {
     label: 'busy',
-    desc: '干活中 — 小猫奔跑追逐玩具并持续燃脂瘦身，完成后平稳减速、无缝衔接到伸懒腰',
+    desc: '干活中 — 小猫奔跑追逐玩具，任务完成后平稳减速、无缝衔接到伸懒腰',
   },
   stretchToSit: {
     label: 'stretch → sit',
@@ -61,7 +62,7 @@ const STATE_INFO: Record<CatState, { label: string; desc: string }> = {
   },
   idle: {
     label: 'idle',
-    desc: '蹲坐守球 — 玩具乖乖停在身旁，每 3.2s 眨眼，久闲后自动再伸懒腰入睡',
+    desc: '蹲坐守玩具 — 玩具乖乖停在身旁，每 3.2s 眨眼，久闲后自动再伸懒腰入睡',
   },
   stretchToSleep: {
     label: 'stretch → sleep',
@@ -69,7 +70,7 @@ const STATE_INFO: Record<CatState, { label: string; desc: string }> = {
   },
   sleep: {
     label: 'sleep',
-    desc: '长期空闲 — 趴睡守着玩具飘出轻柔 z 并悄悄涨秤，新任务一来瞬间唤醒',
+    desc: '长期空闲 — 趴睡守着玩具飘出轻柔 z，新任务一来瞬间唤醒',
   },
 };
 
@@ -169,13 +170,13 @@ export const AgentSignalInspector: React.FC<AgentSignalInspectorProps> = ({
           <div className="flex items-center justify-between gap-2 border-t border-zinc-800/80 pt-2">
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-xs text-zinc-200">
-                <Scale className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                <Palette className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
                 <span className="truncate font-medium">
-                  {petProfile.petName} · {petProfile.weightKg.toFixed(2)} kg
+                  {petProfile.petName} · {petDerived.breedMeta.name}
                 </span>
               </div>
               <div className="truncate text-[11px] text-zinc-400">
-                Lv.{petDerived.stage} {petDerived.stageMeta.title} · {petDerived.breedMeta.name}
+                4 款精修花色与自定义昵称
               </div>
             </div>
             <button
@@ -212,34 +213,26 @@ export const AgentSignalInspector: React.FC<AgentSignalInspectorProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="space-y-2.5">
             <div>
               <div className="mb-1.5 text-xs font-medium text-zinc-300">
-                伴随玩具（追球/守球统一）
+                追逐玩具（5 款 · 奔跑与休息统一伴随）
               </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => onSetToy('yarn')}
-                  className={`rounded-lg border px-2 py-1.5 text-xs font-medium transition whitespace-nowrap ${
-                    chaseToy === 'yarn'
-                      ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200'
-                      : 'border-zinc-800 bg-zinc-950/50 text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  毛线球
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSetToy('fish')}
-                  className={`rounded-lg border px-2 py-1.5 text-xs font-medium transition whitespace-nowrap ${
-                    chaseToy === 'fish'
-                      ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200'
-                      : 'border-zinc-800 bg-zinc-950/50 text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  小鱼干
-                </button>
+              <div className="flex flex-wrap gap-1.5">
+                {TOY_CATALOG.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onSetToy(item.id)}
+                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                      chaseToy === item.id
+                        ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200'
+                        : 'border-zinc-800 bg-zinc-950/50 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                    }`}
+                  >
+                    {item.name}
+                  </button>
+                ))}
               </div>
             </div>
 

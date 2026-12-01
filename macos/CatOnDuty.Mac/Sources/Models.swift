@@ -11,9 +11,22 @@ enum MenuBarThemeMode: String, Codable {
     case light
 }
 
-enum WidgetToy: String, Codable {
+enum WidgetToy: String, Codable, CaseIterable {
     case yarn
     case fish
+    case butterfly
+    case laser
+    case paperplane
+
+    var menuTitle: String {
+        switch self {
+        case .yarn: return "毛线球 (Yarn)"
+        case .fish: return "小鱼干 (Fish)"
+        case .butterfly: return "蝴蝶 (Butterfly)"
+        case .laser: return "激光绿点 (Green Laser)"
+        case .paperplane: return "纸飞机 (Paper Plane)"
+        }
+    }
 }
 
 enum TailType: String, Codable {
@@ -32,9 +45,9 @@ enum CatState: String, Codable {
 
     var displayLabel: String {
         switch self {
-        case .busy: return "工作中（奔跑追球）"
+        case .busy: return "工作中（奔跑追玩具）"
         case .stretchToSit: return "任务完成（伸懒腰坐下）"
-        case .idle: return "待命中（蹲坐守球）"
+        case .idle: return "待命中（蹲坐守玩具）"
         case .stretchToSleep: return "久闲入睡（伸懒腰趴下）"
         case .sleep: return "休眠中（趴睡）"
         }

@@ -22,14 +22,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, MenuBa
     // Dynamic menu items synced in menuNeedsUpdate(_:)
     private var statusHeaderItem: NSMenuItem!
     private var petSummaryItem: NSMenuItem!
-    private var petTokenItem: NSMenuItem!
-    private var petGrowthToggleItem: NSMenuItem!
     private var breedItems: [String: NSMenuItem] = [:]
     private var themeAutoItem: NSMenuItem!
     private var themeDarkItem: NSMenuItem!
     private var themeLightItem: NSMenuItem!
-    private var toyYarnItem: NSMenuItem!
-    private var toyFishItem: NSMenuItem!
+    private var toyItems: [WidgetToy: NSMenuItem] = [:]
     private var sleepItems: [Int: NSMenuItem] = [:]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -78,7 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, MenuBa
 
     private func formattedWorkBuddySummary() -> String {
         if lastSignal.workBuddyRunning && lastSignal.isActive {
-            return "WorkBuddy 干活燃脂中"
+            return "WorkBuddy 干活中"
         }
         if lastSignal.workBuddyRunning {
             return "WorkBuddy 在线待命"
@@ -89,7 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, MenuBa
     private func refreshTooltip() {
         let pet = petStore.summary
         let wbText = formattedWorkBuddySummary()
-        menuBarCat?.updateTooltip("Cat on Duty v5.2 — \(pet.formatMenuHeader()) · \(currentState.displayLabel) (\(wbText))")
+        menuBarCat?.updateTooltip("Cat on Duty v5.2.2 — \(pet.formatMenuHeader()) · \(currentState.displayLabel) (\(wbText))")
     }
 
     // MARK: - Native Menu Bar Dropdown (NSMenu)
@@ -98,7 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, MenuBa
         let m = NSMenu(title: "Cat on Duty")
         m.delegate = self
 
-        statusHeaderItem = NSMenuItem(title: "Cat on Duty v5.2 · 启动中…", action: nil, keyEquivalent: "")
+        statusHeaderItem = NSMenuItem(title: "Cat on Duty v5.2.2 · 启动中…", action: nil, keyEquivalent: "")
         statusHeaderItem.isEnabled = false
         m.addItem(statusHeaderItem)
 
@@ -126,29 +123,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, MenuBa
         breedRoot.submenu = breedMenu
         m.addItem(breedRoot)
 
-        // Pet Growth submenu
-        let growthMenu = NSMenu()
-        petTokenItem = NSMenuItem(title: petStore.summary.formatTokenLine(), action: nil, keyEquivalent: "")
-        petTokenItem.isEnabled = false
-        growthMenu.addItem(petTokenItem)
-        growthMenu.addItem(.separator())
-
-        petGrowthToggleItem = makeItem("启用干活燃脂 / 摸鱼发福", action: #selector(handleTogglePetGrowth(_:)))
-        growthMenu.addItem(petGrowthToggleItem)
-        growthMenu.addItem(makeItem("重置标准体重 (4.20 kg)", action: #selector(handleResetWeight(_:))))
-
-        let growthRoot = NSMenuItem(title: "桌宠养成", action: nil, keyEquivalent: "")
-        growthRoot.submenu = growthMenu
-        m.addItem(growthRoot)
-
         m.addItem(.separator())
 
-        // Toy switcher
+        // Toy switcher (7 chasing toys)
         let toyMenu = NSMenu()
-        toyYarnItem = makeItem("毛线球 (Yarn)", action: #selector(handleSelectYarn(_:)))
-        toyFishItem = makeItem("小鱼干 (Fish)", action: #selector(handleSelectFish(_:)))
-        toyMenu.addItem(toyYarnItem)
-        toyMenu.addItem(toyFishItem)
+        toyItems.removeAll()
+        for toy in WidgetToy.allCases {
+            let item = makeItem(toy.menuTitle, action: #selector(handleSelectToy(_:)))
+            item.representedObject = toy.rawValue
+            toyItems[toy] = item
+            toyMenu.addItem(item)
+        }
         let toyRoot = NSMenuItem(title: "追逐玩具", action: nil, keyEquivalent: "")
         toyRoot.submenu = toyMenu
         m.addItem(toyRoot)
@@ -212,9 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, MenuBa
         statusHeaderItem.title = "\(currentState.displayLabel) · \(wbLabel)\(tokenLabel)"
 
         let pet = petStore.summary
-        petSummaryItem.title = "\(pet.formatMenuHeader()) · \(pet.breedLabel)"
-        petTokenItem.title = pet.formatTokenLine()
-        petGrowthToggleItem.state = pet.growthEnabled ? .on : .off
+        petSummaryItem.title = pet.formatMenuHeader()
 
         for (breedId, item) in breedItems {
             item.state = (pet.breed == breedId) ? .on : .off
@@ -223,8 +206,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, MenuBa
         themeAutoItem.state = (settings.themeMode == .auto) ? .on : .off
         themeDarkItem.state = (settings.themeMode == .dark) ? .on : .off
         themeLightItem.state = (settings.themeMode == .light) ? .on : .off
-        toyYarnItem.state = (settings.toy == .yarn) ? .on : .off
-        toyFishItem.state = (settings.toy == .fish) ? .on : .off
+        for (toy, item) in toyItems {
+            item.state = (settings.toy == toy) ? .on : .off
+        }
 
         for (sec, item) in sleepItems {
             item.state = (settings.sleepAfterSec == sec) ? .on : .off
@@ -238,22 +222,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, MenuBa
         menuBarCat?.pushPetAction(action: "setBreed", value: breedId)
     }
 
-    @objc private func handleTogglePetGrowth(_ sender: NSMenuItem) {
-        let nextEnabled = !petStore.summary.growthEnabled
-        menuBarCat?.pushPetAction(action: "setGrowthEnabled", value: nextEnabled)
-    }
-
-    @objc private func handleResetWeight(_ sender: NSMenuItem) {
-        menuBarCat?.pushPetAction(action: "resetWeight")
-    }
-
-    @objc private func handleSelectYarn(_ sender: NSMenuItem) {
-        settings.toy = .yarn
-        persistAndPushConfig()
-    }
-
-    @objc private func handleSelectFish(_ sender: NSMenuItem) {
-        settings.toy = .fish
+    @objc private func handleSelectToy(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let toy = WidgetToy(rawValue: raw) else { return }
+        settings.toy = toy
         persistAndPushConfig()
     }
 
@@ -335,7 +307,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, MenuBa
         guard !isCheckingUpdates else { return }
         isCheckingUpdates = true
 
-        let currentRaw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "5.2.0"
+        let currentRaw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "5.2.2"
         let currentDisplay = Self.formatDisplayVersion(currentRaw)
         let repoURL = "https://github.com/xiaofei0367/cat-on-duty"
         let workBuddyPrompt = "帮我把电脑上的 Cat on Duty 从 \(repoURL) 拉取最新代码更新到最新版本，并重新编译启动。"
@@ -408,7 +380,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, MenuBa
                 return
             }
             var req = URLRequest(url: relURL)
-            req.setValue("CatOnDuty-Mac/5.2", forHTTPHeaderField: "User-Agent")
+            req.setValue("CatOnDuty-Mac/5.2.2", forHTTPHeaderField: "User-Agent")
             session.dataTask(with: req) { data, response, _ in
                 if let http = response as? HTTPURLResponse,
                    (200..<300).contains(http.statusCode),
@@ -429,7 +401,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, MenuBa
             return
         }
         var req = URLRequest(url: pkgURL)
-        req.setValue("CatOnDuty-Mac/5.2", forHTTPHeaderField: "User-Agent")
+        req.setValue("CatOnDuty-Mac/5.2.2", forHTTPHeaderField: "User-Agent")
         session.dataTask(with: req) { data, response, _ in
             if let http = response as? HTTPURLResponse,
                (200..<300).contains(http.statusCode),

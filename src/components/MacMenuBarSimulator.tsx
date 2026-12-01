@@ -3,11 +3,13 @@ import { Check, Download, Moon, Sun, Wifi } from 'lucide-react';
 import {
   APP_VERSION,
   CatState,
+  getToyMeta,
   MenuBarTheme,
   PetBreedId,
   PetDerivedStatus,
   PetProfileState,
   StretchMode,
+  TOY_CATALOG,
   ToyType,
 } from '../types/catOnDuty';
 import { AnimationClock } from '../hooks/useCatStateMachine';
@@ -82,7 +84,7 @@ export const MacMenuBarSimulator: React.FC<MacMenuBarSimulatorProps> = ({
   }, [menuOpen]);
 
   const isDark = theme === 'dark';
-  const toyLabel = chaseToy === 'yarn' ? '毛线球' : '小鱼干';
+  const toyLabel = getToyMeta(chaseToy).name;
   const tooltip = `Cat on Duty — 奔跑追${toyLabel}=干活中, 伸懒腰坐下守${toyLabel}=已完成, 久闲伸懒腰趴睡=休息中`;
 
   const handleExportCurrentBarGif = async () => {
@@ -202,8 +204,8 @@ export const MacMenuBarSimulator: React.FC<MacMenuBarSimulatorProps> = ({
               >
                 <div className="px-2.5 py-1 text-xs font-medium opacity-70">
                   <div>Cat on Duty v{APP_VERSION}</div>
-                  <div className="mt-0.5 font-mono text-[10px] opacity-85 tabular-nums">
-                    {petProfile.petName} · {petProfile.weightKg.toFixed(2)}kg · {petDerived.stageMeta.title}
+                  <div className="mt-0.5 text-[10px] opacity-85">
+                    {petProfile.petName} · {petDerived.breedMeta.name}
                   </div>
                 </div>
                 <div
@@ -235,37 +237,31 @@ export const MacMenuBarSimulator: React.FC<MacMenuBarSimulatorProps> = ({
                   className={`my-1 h-px ${isDark ? 'bg-zinc-700/80' : 'bg-zinc-200'}`}
                 />
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSelectToy('yarn');
-                    setMenuOpen(false);
-                  }}
-                  className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left transition ${
-                    isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-500 hover:text-white'
-                  }`}
-                >
-                  <span className="flex w-4 items-center justify-center">
-                    {chaseToy === 'yarn' && <Check className="h-3.5 w-3.5" />}
-                  </span>
-                  <span>追逐物：毛线球</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSelectToy('fish');
-                    setMenuOpen(false);
-                  }}
-                  className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left transition ${
-                    isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-500 hover:text-white'
-                  }`}
-                >
-                  <span className="flex w-4 items-center justify-center">
-                    {chaseToy === 'fish' && <Check className="h-3.5 w-3.5" />}
-                  </span>
-                  <span>追逐物：小鱼干</span>
-                </button>
+                <div className="px-2.5 py-1">
+                  <div className="mb-1 text-[10px] opacity-60">追逐玩具（5 款）</div>
+                  <div className="flex flex-wrap gap-1">
+                    {TOY_CATALOG.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => {
+                          onSelectToy(t.id);
+                          setMenuOpen(false);
+                        }}
+                        className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] transition ${
+                          chaseToy === t.id
+                            ? 'bg-blue-600 text-white'
+                            : isDark
+                              ? 'bg-white/10 text-zinc-200 hover:bg-white/20'
+                              : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
+                        }`}
+                      >
+                        {chaseToy === t.id && <Check className="h-2.5 w-2.5" />}
+                        <span>{t.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
                 <div
                   className={`my-1 h-px ${isDark ? 'bg-zinc-700/80' : 'bg-zinc-200'}`}

@@ -5,6 +5,7 @@ import {
   DEFAULT_SLEEP_AFTER_SEC,
   DemoMode,
   MenuBarTheme,
+  normalizeToy,
   PET_DEFAULT_WEIGHT_KG,
   PetBreedId,
   PetProfileState,
@@ -49,10 +50,9 @@ export interface AnimationClock {
 }
 
 export function useCatStateMachine() {
-  const [chaseToy, setChaseToyState] = useState<ToyType>(() => {
-    const saved = localStorage.getItem(STORAGE_TOY_KEY);
-    return saved === 'fish' ? 'fish' : 'yarn';
-  });
+  const [chaseToy, setChaseToyState] = useState<ToyType>(() =>
+    normalizeToy(localStorage.getItem(STORAGE_TOY_KEY))
+  );
 
   const [theme, setThemeState] = useState<MenuBarTheme>(() => {
     const saved = localStorage.getItem(STORAGE_THEME_KEY);

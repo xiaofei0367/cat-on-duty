@@ -6,6 +6,7 @@ import {
   DEFAULT_CALM_AFTER_SEC,
   DEFAULT_SLEEP_AFTER_SEC,
   MenuBarTheme,
+  normalizeToy,
   PET_DEFAULT_WEIGHT_KG,
   PetBreedId,
   PetProfileState,
@@ -110,7 +111,7 @@ function parseInitialParams(): {
   const sp = new URLSearchParams(window.location.search);
   const isMenuBar = sp.get('menubar') === '1';
   const theme: MenuBarTheme = sp.get('theme') === 'light' ? 'light' : 'dark';
-  const toy: ToyType = sp.get('toy') === 'fish' ? 'fish' : 'yarn';
+  const toy: ToyType = normalizeToy(sp.get('toy'));
   const rawScale = Number(sp.get('scale'));
   const scale: WinWidgetScale = isMenuBar
     ? 1
@@ -145,8 +146,7 @@ function postToHost(payload: Record<string, unknown>) {
  * Headless transparent desktop widget view (`?widget=1`) hosted directly inside
  * Windows 11 WebView2 or macOS WKWebView (`?widget=1&menubar=1`).
  *
- * Hosts the authoritative v6.0 WorkBuddy state machine + inverted pet growth engine
- * ("work burns fat, slacking gains weight") + 5-breed anatomy-preserving renderer.
+ * Hosts the authoritative WorkBuddy state machine + 4-breed renderer + 7 chasing toys.
  */
 export const DesktopWidgetView: React.FC = () => {
   const initial = useRef(parseInitialParams()).current;
@@ -300,7 +300,7 @@ export const DesktopWidgetView: React.FC = () => {
   const setConfig = useCallback(
     (cfg: HostConfigPayload) => {
       if (cfg.theme === 'dark' || cfg.theme === 'light') setTheme(cfg.theme);
-      if (cfg.toy === 'yarn' || cfg.toy === 'fish') setToy(cfg.toy);
+      if (typeof cfg.toy === 'string') setToy(normalizeToy(cfg.toy));
       if (cfg.scale === 1 || cfg.scale === 1.5 || cfg.scale === 2) setScale(cfg.scale);
       if (typeof cfg.glassBackdrop === 'boolean') setGlassBackdrop(cfg.glassBackdrop);
       if (

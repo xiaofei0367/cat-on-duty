@@ -41,7 +41,7 @@ struct PetProfileSummary {
     )
 
     func formatMenuHeader() -> String {
-        String(format: "%@ · %.2f kg · Lv.%d %@", petName, weightKg, stage, stageTitle)
+        "\(petName) · \(breedLabel)"
     }
 
     func formatTokenLine() -> String {

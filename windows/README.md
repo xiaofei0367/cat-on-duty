@@ -13,7 +13,7 @@
 
 不想装 .NET SDK？下预编译包：
 
-**→ [`windows/release/CatOnDuty-v5.2.1-win-x64.zip`](release/CatOnDuty-v5.2.1-win-x64.zip)（4.8 MB）**
+**→ [`windows/release/CatOnDuty-v5.2.2-win-x64.zip`](release/CatOnDuty-v5.2.2-win-x64.zip)**
 
 1. 解压到 `%LOCALAPPDATA%\CatOnDuty\`（**必须让 `dist/` 与 `CatOnDuty.exe` 在同一层**）
 2. 双击 `CatOnDuty.exe`

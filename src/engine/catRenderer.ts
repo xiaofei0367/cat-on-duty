@@ -193,9 +193,253 @@ function drawTemplateSprite(
   ctx.restore();
 }
 
+// Reusable fixed @2x offscreen buffers so custom toys share the EXACT soft, fuzzy @2x ink grain
+// as toy_yarn@2x.png (18x18) and toy_fish@2x.png (22x18) instead of looking like crisp overlaid vectors.
+let toy2xBuffer: HTMLCanvasElement | null = null;
+
+function getToy2xBuffer(wPx: number, hPx: number): HTMLCanvasElement {
+  if (!toy2xBuffer) {
+    toy2xBuffer = document.createElement('canvas');
+  }
+  if (toy2xBuffer.width !== wPx || toy2xBuffer.height !== hPx) {
+    toy2xBuffer.width = wPx;
+    toy2xBuffer.height = hPx;
+  }
+  return toy2xBuffer;
+}
+
 /**
- * Draws the caught toy (yarn ball or fish) resting peacefully beside the cat,
- * replacing the old colored status dots for a unified monochrome narrative.
+ * Renders a chubby, hand-inked butterfly onto a native @2x (22x18px) template buffer,
+ * matching the exact soft fur/ink edge grain of toy_yarn@2x and toy_fish@2x.
+ */
+function renderButterflyTo2xBuffer(time: number, resting: boolean): HTMLCanvasElement {
+  const buf = getToy2xBuffer(22, 18); // 11x9 pt @2x
+  const tctx = buf.getContext('2d');
+  if (!tctx) return buf;
+
+  tctx.clearRect(0, 0, 22, 18);
+  tctx.save();
+  tctx.filter = 'blur(0.36px)';
+  tctx.scale(2, 2);
+  tctx.translate(5.5, 4.75);
+
+  const flap = resting
+    ? 0.78 + 0.08 * Math.sin(time * 2.2)
+    : 0.34 + 0.66 * Math.abs(Math.sin(time * 13.0));
+  const wingXScale = 0.44 + 0.56 * flap;
+
+  tctx.fillStyle = '#000000';
+  tctx.strokeStyle = '#000000';
+  tctx.lineCap = 'round';
+  tctx.lineJoin = 'round';
+
+  // Plump, rounded chibi wings (matching the cat's soft hand-inked silhouette)
+  for (const dir of [-1, 1] as const) {
+    tctx.save();
+    tctx.scale(dir * wingXScale, 1);
+
+    // Chubby rounded upper forewing
+    tctx.beginPath();
+    tctx.ellipse(2.2, -1.05, 2.25, 1.85, -0.3, 0, Math.PI * 2);
+    tctx.fill();
+
+    // Cozy rounded lower hindwing
+    tctx.beginPath();
+    tctx.ellipse(1.5, 1.2, 1.55, 1.32, 0.24, 0, Math.PI * 2);
+    tctx.fill();
+
+    // Cute carved negative-space wing dot (just like toy_fish's eye cutout)
+    if (wingXScale > 0.6) {
+      tctx.save();
+      tctx.globalCompositeOperation = 'destination-out';
+      tctx.beginPath();
+      tctx.arc(2.3, -1.1, 0.56, 0, Math.PI * 2);
+      tctx.fill();
+      tctx.restore();
+    }
+
+    tctx.restore();
+  }
+
+  // Plump soft torso
+  tctx.beginPath();
+  tctx.ellipse(0, 0.35, 0.88, 2.1, 0, 0, Math.PI * 2);
+  tctx.fill();
+
+  // Soft chunky antennae nubs (no skinny wire strokes)
+  tctx.lineWidth = 0.95;
+  tctx.beginPath();
+  tctx.moveTo(-0.35, -1.55);
+  tctx.quadraticCurveTo(-1.05, -2.7, -1.6, -2.85);
+  tctx.moveTo(0.35, -1.55);
+  tctx.quadraticCurveTo(1.05, -2.7, 1.6, -2.85);
+  tctx.stroke();
+
+  tctx.filter = 'none';
+  tctx.restore();
+  return buf;
+}
+
+/**
+ * Renders a softly rounded, hand-inked origami paper plane onto a native @2x (26x18px)
+ * template buffer with a true transparent fold crease (destination-out), so it blends
+ * seamlessly with the fluffy cat sprites on both dark and light backgrounds.
+ */
+function renderPaperplaneTo2xBuffer(time: number, resting: boolean): HTMLCanvasElement {
+  const buf = getToy2xBuffer(26, 18); // 13x9 pt @2x
+  const tctx = buf.getContext('2d');
+  if (!tctx) return buf;
+
+  tctx.clearRect(0, 0, 26, 18);
+  tctx.save();
+  tctx.filter = 'blur(0.36px)';
+  tctx.scale(2, 2);
+  tctx.translate(7.5, 4.5);
+
+  tctx.fillStyle = '#000000';
+  tctx.strokeStyle = '#000000';
+  tctx.lineCap = 'round';
+  tctx.lineJoin = 'round';
+  tctx.lineWidth = 1.15;
+
+  // Main dart wing — filled + round-join stroked to soften needle-sharp vector corners
+  tctx.beginPath();
+  tctx.moveTo(3.8, -0.35);
+  tctx.lineTo(-3.3, -2.4);
+  tctx.lineTo(-1.85, 0.15);
+  tctx.lineTo(-3.05, 2.15);
+  tctx.closePath();
+  tctx.fill();
+  tctx.stroke();
+
+  // Lower folded keel
+  tctx.beginPath();
+  tctx.moveTo(3.2, -0.25);
+  tctx.lineTo(-1.85, 0.15);
+  tctx.lineTo(-0.65, 2.2);
+  tctx.closePath();
+  tctx.fill();
+  tctx.stroke();
+
+  // Carved negative-space origami fold crease (matches toy_fish gill & toy_yarn grooves)
+  tctx.save();
+  tctx.globalCompositeOperation = 'destination-out';
+  tctx.lineWidth = 0.95;
+  tctx.lineCap = 'round';
+  tctx.beginPath();
+  tctx.moveTo(2.75, -0.2);
+  tctx.lineTo(-2.1, 0.18);
+  tctx.stroke();
+  tctx.restore();
+
+  // Gentle hand-inked airflow dashes behind tail during chase
+  if (!resting) {
+    const slip = (time * 12.0) % 2.0;
+    tctx.globalAlpha = 0.46;
+    tctx.lineWidth = 0.9;
+    tctx.beginPath();
+    tctx.moveTo(-4.4 - slip * 0.35, -0.95);
+    tctx.lineTo(-5.8 - slip * 0.35, -0.95);
+    tctx.moveTo(-4.1 - ((slip + 1.0) % 2.0) * 0.35, 0.95);
+    tctx.lineTo(-5.3 - ((slip + 1.0) % 2.0) * 0.35, 0.95);
+    tctx.stroke();
+  }
+
+  tctx.filter = 'none';
+  tctx.restore();
+  return buf;
+}
+
+/**
+ * Draws a softly glowing green laser dot rasterized at native @2x (28x20px)
+ * so its soft radial bloom feels organically cast alongside the @2x fluffy cat sprites.
+ */
+function drawSoftGreenLaser(
+  cx: number,
+  cy: number,
+  sizeScale: number,
+  dark: boolean,
+  time: number,
+  resting: boolean,
+  ctx: CanvasRenderingContext2D,
+  extraVelX = 0
+) {
+  const bufW = 28; // 14pt @2x
+  const bufH = 20; // 10pt @2x
+  const buf = getToy2xBuffer(bufW, bufH);
+  const tctx = buf.getContext('2d');
+  if (!tctx) return;
+
+  tctx.clearRect(0, 0, bufW, bufH);
+  tctx.save();
+  tctx.filter = 'blur(0.42px)';
+  tctx.scale(2, 2);
+  tctx.translate(7.0, 5.0);
+
+  const pulse = resting
+    ? 0.8 + 0.2 * Math.sin(time * 3.0)
+    : 0.88 + 0.12 * Math.sin(time * 22.0);
+
+  // Subtle emerald zipping trail opposite velocity during chase
+  if (!resting && Math.abs(extraVelX) > 0.15) {
+    const trailLen = Math.min(4.8, Math.abs(extraVelX) * 2.1);
+    const dir = extraVelX > 0 ? -1 : 1;
+    const grad = tctx.createLinearGradient(0, 0, dir * trailLen, 0);
+    grad.addColorStop(0, dark ? 'rgba(74, 222, 128, 0.56)' : 'rgba(22, 163, 74, 0.5)');
+    grad.addColorStop(1, 'rgba(34, 197, 94, 0)');
+    tctx.strokeStyle = grad;
+    tctx.lineWidth = 1.9;
+    tctx.lineCap = 'round';
+    tctx.beginPath();
+    tctx.moveTo(0, 0);
+    tctx.lineTo(dir * trailLen, 0);
+    tctx.stroke();
+  }
+
+  // Soft outer emerald halo
+  const outerR = (resting ? 3.9 : 4.6) * pulse;
+  const halo = tctx.createRadialGradient(0, 0, 0.3, 0, 0, outerR);
+  halo.addColorStop(0, dark ? 'rgba(74, 222, 128, 0.72)' : 'rgba(22, 163, 74, 0.62)');
+  halo.addColorStop(0.48, dark ? 'rgba(34, 197, 94, 0.3)' : 'rgba(22, 163, 74, 0.26)');
+  halo.addColorStop(1, 'rgba(34, 197, 94, 0)');
+  tctx.fillStyle = halo;
+  tctx.beginPath();
+  tctx.arc(0, 0, outerR, 0, Math.PI * 2);
+  tctx.fill();
+
+  // Feathered vivid green body (radial falloff so there is no hard geometric edge)
+  const coreOuterR = resting ? 2.05 : 2.35;
+  const body = tctx.createRadialGradient(0, 0, 0.25, 0, 0, coreOuterR);
+  body.addColorStop(0, dark ? '#dcfce7' : '#bbf7d0');
+  body.addColorStop(0.42, dark ? '#4ade80' : '#22c55e');
+  body.addColorStop(0.82, dark ? 'rgba(34, 197, 94, 0.85)' : 'rgba(21, 128, 61, 0.9)');
+  body.addColorStop(1, 'rgba(22, 163, 74, 0)');
+  tctx.fillStyle = body;
+  tctx.beginPath();
+  tctx.arc(0, 0, coreOuterR, 0, Math.PI * 2);
+  tctx.fill();
+
+  // Warm luminous mint-white center
+  tctx.fillStyle = 'rgba(240, 253, 244, 0.96)';
+  tctx.beginPath();
+  tctx.arc(0, 0, resting ? 0.78 : 0.92, 0, Math.PI * 2);
+  tctx.fill();
+
+  tctx.filter = 'none';
+  tctx.restore();
+
+  const drawW = 14.0 * sizeScale;
+  const drawH = 10.0 * sizeScale;
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(buf, cx - drawW / 2, cy - drawH / 2, drawW, drawH);
+  ctx.restore();
+}
+
+/**
+ * Draws the caught toy resting peacefully beside the cat,
+ * replacing the old colored status dots for a unified narrative.
  */
 function drawRestingToy(
   bank: SpriteBank,
@@ -203,14 +447,26 @@ function drawRestingToy(
   x: number,
   cgY: number,
   color: string,
+  dark: boolean,
   rotation: number,
+  time: number,
   ctx: CanvasRenderingContext2D,
   scale: number
 ) {
   if (toy === 'yarn') {
     drawTemplateSprite(bank.yarn, x, cgY, 7.6, 7.6, color, rotation, ctx, scale);
-  } else {
+  } else if (toy === 'fish') {
     drawTemplateSprite(bank.fish, x - 0.6, cgY + 0.1, 8.8, 7.2, color, rotation - 0.06, ctx, scale);
+  } else if (toy === 'butterfly') {
+    const buf = renderButterflyTo2xBuffer(time, true);
+    drawTemplateSprite(buf, x - 0.4, cgY + 0.3, 8.4, 6.9, color, 0.08, ctx, scale);
+  } else if (toy === 'paperplane') {
+    const buf = renderPaperplaneTo2xBuffer(time, true);
+    drawTemplateSprite(buf, x - 1.1, cgY + 0.3, 9.4, 6.5, color, -0.16, ctx, scale);
+  } else {
+    const cx = x + 3.9;
+    const cy = BAR_H - (cgY + 3.4);
+    drawSoftGreenLaser(cx, cy, 0.86, dark, time, true, ctx);
   }
 }
 
@@ -305,7 +561,7 @@ export function renderChaseFrame(
     }
   }
 
-  // Toy (100% original playful bounce & roll)
+  // Toy (100% original playful bounce & roll + 5 distinctive new toy trajectories)
   const gap = 5.0 + 4.0 * (0.5 + 0.5 * Math.sin(time * 1.3));
   const chaseToyX = chaseCatX + 24.0 + gap - 2.0;
 
@@ -319,7 +575,7 @@ export function renderChaseFrame(
     const toySize = lerp(9.0, 7.6, s);
     const rot = lerp(chaseRot, nearestCycle, s);
     drawTemplateSprite(bank.yarn, toyX, toyY, toySize, toySize, fg, rot, ctx, scale);
-  } else {
+  } else if (toy === 'fish') {
     const chaseToyY = 2.5 + Math.sin(time * 5.0) * 1.25;
     const chaseRot = Math.sin(time * 5.0) * 0.18;
     const toyX = lerp(chaseToyX, RUN_END_TOY_X - 0.6, s);
@@ -328,6 +584,47 @@ export function renderChaseFrame(
     const toyH = lerp(9.0, 7.2, s);
     const rot = lerp(chaseRot, RUN_END_TOY_ROT - 0.06, s);
     drawTemplateSprite(bank.fish, toyX, toyY, toyW, toyH, fg, rot, ctx, scale);
+  } else if (toy === 'butterfly') {
+    const chaseX = chaseToyX - 0.4 + Math.sin(time * 3.1) * 1.5;
+    const chaseY = 5.4 + Math.sin(time * 5.6) * 2.3 + Math.cos(time * 2.8) * 0.7;
+    const chaseRot = Math.cos(time * 5.6) * 0.2;
+    const buf = renderButterflyTo2xBuffer(time, s > 0.85);
+    const drawX = lerp(chaseX, RUN_END_TOY_X - 0.4, s);
+    const drawY = lerp(chaseY, REST_TOY_CGY + 0.3, s);
+    const drawW = lerp(10.2, 8.4, s);
+    const drawH = lerp(8.4, 6.9, s);
+    const rot = lerp(chaseRot, 0.08, s);
+    drawTemplateSprite(buf, drawX, drawY, drawW, drawH, fg, rot, ctx, scale);
+  } else if (toy === 'paperplane') {
+    const chaseX = chaseToyX - 1.2 + Math.sin(time * 2.4) * 1.4;
+    const chaseY = 5.6 + Math.sin(time * 3.8) * 2.1;
+    const chaseRot = Math.cos(time * 3.8) * 0.22;
+    const buf = renderPaperplaneTo2xBuffer(time, s > 0.85);
+    const drawX = lerp(chaseX, RUN_END_TOY_X - 1.1, s);
+    const drawY = lerp(chaseY, REST_TOY_CGY + 0.3, s);
+    const drawW = lerp(11.8, 9.4, s);
+    const drawH = lerp(8.2, 6.5, s);
+    const rot = lerp(chaseRot, -0.16, s);
+    drawTemplateSprite(buf, drawX, drawY, drawW, drawH, fg, rot, ctx, scale);
+  } else {
+    // Soft @2x green laser dot darting low across the ground
+    const restCx = RUN_END_TOY_X + 3.9;
+    const restCy = BAR_H - (REST_TOY_CGY + 3.4);
+    const baseCx = chaseToyX + 4.4;
+    const jitterX = Math.sin(time * 12.5) * 2.3 + Math.sin(time * 21.0) * 0.9;
+    const velX = Math.cos(time * 12.5) * 1.6 + Math.cos(time * 21.0) * 0.8;
+    const chaseCx = Math.min(canvasW - 5.5, baseCx + 1.0 + jitterX);
+    const chaseCy = BAR_H - (3.2 + Math.abs(Math.sin(time * 8.4)) * 2.0);
+    drawSoftGreenLaser(
+      lerp(chaseCx, restCx, s),
+      lerp(chaseCy, restCy, s),
+      lerp(1.0, 0.86, s),
+      dark,
+      time,
+      s > 0.85,
+      ctx,
+      velX * (1 - s)
+    );
   }
 
   ctx.restore();
@@ -363,7 +660,7 @@ export function renderSittingFrame(
     });
   }
 
-  drawRestingToy(bank, toy, SIT_TOY_X, REST_TOY_CGY, fg, SIT_TOY_ROT, ctx, scale);
+  drawRestingToy(bank, toy, SIT_TOY_X, REST_TOY_CGY, fg, dark, SIT_TOY_ROT, idleTime, ctx, scale);
   ctx.restore();
 }
 
@@ -429,7 +726,7 @@ export function renderStretchingFrame(
   }
 
   const toyPose = stretchToyPlacement(progress, mode);
-  drawRestingToy(bank, toy, toyPose.x, toyPose.cgY, fg, toyPose.rot, ctx, scale);
+  drawRestingToy(bank, toy, toyPose.x, toyPose.cgY, fg, dark, toyPose.rot, stretchTime, ctx, scale);
   ctx.restore();
 }
 
@@ -482,7 +779,7 @@ export function renderSleepingFrame(
     ctx.restore();
   }
 
-  drawRestingToy(bank, toy, SLEEP_TOY_X, REST_TOY_CGY, fg, SLEEP_TOY_ROT, ctx, scale);
+  drawRestingToy(bank, toy, SLEEP_TOY_X, REST_TOY_CGY, fg, dark, SLEEP_TOY_ROT, time, ctx, scale);
   ctx.restore();
 }
 

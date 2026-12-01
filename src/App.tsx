@@ -157,7 +157,7 @@ const SimulatorApp: React.FC = () => {
                 </button>
               </div>
               <p className="text-xs text-zinc-400">
-                WorkBuddy 桌面小猫状态灯 — 经典剪影 · 奶牛猫 · 大橘 · 三花 4 款逐帧精修花色与丝滑伸懒腰
+                WorkBuddy 桌面小猫状态灯 — 4 款逐帧精修花色 · 5 款追逐玩具 · 丝滑伸懒腰
               </p>
             </div>
           </div>

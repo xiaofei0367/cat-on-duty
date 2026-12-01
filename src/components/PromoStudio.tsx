@@ -18,6 +18,7 @@ import {
   MenuBarTheme,
   PetBreedId,
   PetProfileState,
+  TOY_CATALOG,
   ToyType,
   WinWidgetConfig,
 } from '../types/catOnDuty';
@@ -58,20 +59,20 @@ function buildCopyTemplates(petName: string, breedName: string): CopyTemplate[] 
   return [
     {
       id: 'xhs',
-      platform: '小红书 · v5.2 爆款种草版',
+      platform: '小红书 · v5.2.2 爆款种草版',
       badge: '图文 / 短视频',
-      title: `给电脑养了只电子打工猫！AI 写代码时它会追毛线球🐱（Mac & Win11 都能养）`,
+      title: `给电脑养了只电子打工猫！AI 写代码时它会追蝴蝶、扑激光绿点🐱（Mac & Win11 都能养）`,
       body: `让 AI Agent 帮我写代码时最纠结的事——
 切出去摸鱼怕它早写完了浪费时间，一直干等屏幕又好枯燥🥲
 
 于是我捣鼓了一个超治愈的桌面小猫状态灯「Cat on Duty v${APP_VERSION}」✨
 macOS 住菜单栏、Windows 11 变身可拖动悬浮挂件，抬头看一眼就知道 WorkBuddy 有没有在干活：
 
-🧶 正在干活：6 帧像素小猫迈开小短腿狂追毛线球（右键还能切小鱼干！）
-🤸 刚写完啦：丝滑伸个大懒腰坐下来守球眨眼，提醒你“写完快切回来验收”
+🦋 正在干活：6 帧像素小猫迈开小短腿狂追玩具——支持 5 款追逐玩具随心换（毛线球 / 小鱼干 / 蝴蝶 / 激光绿点 / 纸飞机）！
+🤸 刚写完啦：丝滑伸个大懒腰坐下来守着玩具眨眼，提醒你“写完快切回来验收”
 😴 摸鱼太久：再伸个懒腰蜷成一团趴睡打盹，飘出轻柔 zzz，新任务一来立刻惊醒！
 
-🎨 v${APP_VERSION} 全新升级「四款精修花色」+「自定义起名」：
+🎨 还内置「四款精修花色」+「自定义起名」：
 - 经典剪影 · 奶牛猫 · 大橘 · 三花 四款花色随心切（我家这只叫「${petName}」，现在是${breedName}！）
 - 不靠 CPU 误判！直接读 WorkBuddy 会话日志尾部，AI 思考十几秒不输出也不会误停
 - 深浅色桌面自动适配，轻量常驻完全不卡电脑`,
@@ -85,10 +86,10 @@ macOS 住菜单栏、Windows 11 变身可拖动悬浮挂件，抬头看一眼就
       body: `AI coding agent 跑任务时本地 CPU 几乎不动，全在等云端 API 响应，经常分不清它是在干活还是已经结束。
 
 刚刚把桌面小猫状态灯「Cat on Duty」升级到了 v${APP_VERSION}（macOS 原生菜单栏 + Windows 11 置顶悬浮挂件双端同步）：
-• 干活中：6 帧奔跑追毛线球 / 小鱼干
-• 刚完成：60fps 连续补间丝滑伸懒腰 → 蹲坐守球眨眼
+• 干活中：6 帧奔跑追逐 5 款玩具（毛线球 / 小鱼干 / 蝴蝶 / 激光绿点 / 纸飞机）
+• 刚完成：60fps 连续补间丝滑伸懒腰 → 蹲坐守玩具眨眼
 • 久闲休息：伸懒腰 → 趴睡打盹飘 zzz
-• 新增 4 款原画逐帧精修花色（经典剪影 / 奶牛猫 / 大橘 / 三花）与自定义起名
+• 支持 4 款原画逐帧精修花色（经典剪影 / 奶牛猫 / 大橘 / 三花）与自定义起名
 
 判定核心不看 CPU，直接结合进程探活与倒序扫描 WorkBuddy 最新 .jsonl 尾部 64KB + 动态冷静窗口，不误报也不漏报。每天看它在屏幕角落认真干活，写代码的心情都变好了。`,
       tags: '#IndieHacker #WorkBuddy #AIAgent #macOS #Windows11 #CatOnDuty',
@@ -105,8 +106,8 @@ macOS 住菜单栏、Windows 11 变身可拖动悬浮挂件，抬头看一眼就
    - 日志层：仅读取最新 .jsonl 尾部 64KB，倒序匹配 tool / function_call 与 assistant 消息，配合自适应 calmAfter 冷静窗口，大模型长思考静默期也不会误停。
 2. v${APP_VERSION} 视觉与动画升级：
    - 保留 100% 原版 @2x 精灵轮廓，逐帧精修了 4 款花色（经典剪影 / 奶牛猫 / 大橘 / 三花），深浅色主题自动保底对比度；
-   - 重写 60fps C¹ 连续补间伸懒腰动画，奔跑/蹲坐/趴睡首尾丝滑衔接无跳帧；
-   - 支持自定义宠物名（本地持久化）与右键热切换毛线球 / 小鱼干。
+   - 新增蝴蝶、激光绿点、纸飞机 3 款柔边 @2x 追逐玩具（共 5 款可选），每款具备独立轨迹与静置姿态；
+   - 60fps C¹ 连续补间伸懒腰动画，奔跑/蹲坐/趴睡首尾丝滑衔接无跳帧，支持自定义宠物名本地持久化。
 
 双端轻量常驻：macOS 为纯原生 Swift + CoreGraphics，Windows 11 为置顶可拖动 WebView2 透明挂件（支持毛玻璃胶囊 / 透明无底与边缘磁吸）。`,
       tags: '#独立开发 #AIAgent #macOS #Windows11 #开源分享',
@@ -117,10 +118,10 @@ macOS 住菜单栏、Windows 11 变身可拖动悬浮挂件，抬头看一眼就
       badge: '朋友圈',
       title: `今日快乐源泉：我的电子打工猫「${petName}」升级到 v${APP_VERSION} 啦！`,
       body: `给电脑养了只超听话的桌面小猫「Cat on Duty」🎉
-这次升级完有经典黑猫、奶牛猫、大橘、三花四种花色可以换，还能自己给它起名字！
+现在有经典黑猫、奶牛猫、大橘、三花四种花色可以换，还能自己给它起名字，追逐玩具也加到了 5 种（毛线球、小鱼干、蝴蝶、激光绿点、纸飞机）！
 
-现在让 AI 帮我干活再也不用老切屏偷看了，抬头瞄一眼小猫就行：
-🐾 迈着小短腿狂追毛线球 = AI 正在拼命干活
+让 AI 帮我干活再也不用老切屏偷看了，抬头瞄一眼小猫就行：
+🐾 迈着小短腿狂追蝴蝶/激光点 = AI 正在拼命干活
 🤸 舒舒服服伸个大懒腰坐下 = 写好啦，快去验收
 😴 团成一团呼呼大睡飘 zzz = 休息摸鱼中
 
@@ -143,7 +144,7 @@ Mac 菜单栏和 Windows 11 桌面都能装，有想要领养一只的朋友直�
 
 🐱 双端共享 v${APP_VERSION} 核心体验：
 - 经典剪影 / 奶牛猫 / 大橘 / 三花 四款精修花色 + 自定义宠物起名
-- 追毛线球或小鱼干、完工丝滑伸懒腰、久闲趴睡打盹，全程无跳帧
+- 5 款追逐玩具随心切（毛线球 / 小鱼干 / 蝴蝶 / 激光绿点 / 纸飞机），完工丝滑伸懒腰、久闲趴睡打盹
 - 直读 WorkBuddy 会话日志尾部，精准不误判`,
       tags: '#Windows11 #macOS #桌面美学 #AI工具 #效率神器 #CatOnDuty',
     },
@@ -627,32 +628,23 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
               <span>{promoTheme === 'dark' ? '深色主题' : '浅色主题'}</span>
             </button>
 
-            {/* Toy toggle */}
-            <div className="inline-flex rounded-lg border border-zinc-700/80 bg-zinc-950 p-0.5 text-xs">
-              <button
-                type="button"
-                disabled={isRecording || isGeneratingGif}
-                onClick={() => setVideoToy('yarn')}
-                className={`rounded-md px-2.5 py-1 font-medium transition ${
-                  videoToy === 'yarn'
-                    ? 'bg-zinc-800 text-emerald-300'
-                    : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                毛线球
-              </button>
-              <button
-                type="button"
-                disabled={isRecording || isGeneratingGif}
-                onClick={() => setVideoToy('fish')}
-                className={`rounded-md px-2.5 py-1 font-medium transition ${
-                  videoToy === 'fish'
-                    ? 'bg-zinc-800 text-emerald-300'
-                    : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                小鱼干
-              </button>
+            {/* Toy toggle (7 toys) */}
+            <div className="inline-flex flex-wrap rounded-lg border border-zinc-700/80 bg-zinc-950 p-0.5 text-xs">
+              {TOY_CATALOG.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={isRecording || isGeneratingGif}
+                  onClick={() => setVideoToy(item.id)}
+                  className={`rounded-md px-2 py-1 font-medium transition whitespace-nowrap shrink-0 ${
+                    videoToy === item.id
+                      ? 'bg-zinc-800 text-emerald-300'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {item.shortName}
+                </button>
+              ))}
             </div>
           </div>
         </div>

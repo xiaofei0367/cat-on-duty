@@ -1,6 +1,7 @@
 import {
   APP_VERSION,
   BUSY_W,
+  getToyMeta,
   IDLE_W,
   MenuBarTheme,
   PetBreedId,
@@ -226,7 +227,7 @@ function renderXhsPoster(
   const W = 900;
   const H = 1200;
   const isDark = opts.theme === 'dark';
-  const toyWord = opts.toy === 'yarn' ? '毛线球' : '小鱼干';
+  const toyWord = getToyMeta(opts.toy).name;
   const breedMeta = getBreedMeta(opts.featuredBreed);
 
   drawStudioBackdrop(ctx, W, H, isDark);
@@ -449,7 +450,7 @@ function renderWidePoster(
   const W = 1600;
   const H = 900;
   const isDark = opts.theme === 'dark';
-  const toyWord = opts.toy === 'yarn' ? '毛线球' : '小鱼干';
+  const toyWord = getToyMeta(opts.toy).name;
 
   drawStudioBackdrop(ctx, W, H, isDark);
 
@@ -691,7 +692,7 @@ function renderSquarePoster(
   const W = 1080;
   const H = 1080;
   const isDark = opts.theme === 'dark';
-  const toyWord = opts.toy === 'yarn' ? '毛线球' : '小鱼干';
+  const toyWord = getToyMeta(opts.toy).name;
 
   drawStudioBackdrop(ctx, W, H, isDark);
 
@@ -804,7 +805,7 @@ function renderAdoptGuidePoster(
   const W = 900;
   const H = 1200;
   const isDark = opts.theme === 'dark';
-  const toyWord = opts.toy === 'yarn' ? '毛线球' : '小鱼干';
+  const toyWord = getToyMeta(opts.toy).name;
 
   drawStudioBackdrop(ctx, W, H, isDark);
 

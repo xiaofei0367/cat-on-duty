@@ -2,6 +2,7 @@ import {
   APP_VERSION,
   BUSY_W,
   CatState,
+  getToyMeta,
   IDLE_W,
   MenuBarTheme,
   PetBodyMorph,
@@ -237,11 +238,12 @@ function drawStateSprite(
 }
 
 function formatSegmentCopy(seg: StoryboardSegment, toy: ToyType): StoryboardSegment {
-  if (toy !== 'fish') return seg;
+  if (toy === 'yarn') return seg;
+  const meta = getToyMeta(toy);
   return {
     ...seg,
-    headline: seg.headline.replace('毛线球', '小鱼干').replace('守球', '守鱼干'),
-    subline: seg.subline.replace('玩具', '小鱼干'),
+    headline: seg.headline.replace('毛线球', meta.name).replace('守球', `守${meta.shortName}`),
+    subline: seg.subline.replace('玩具', meta.name),
   };
 }
 
