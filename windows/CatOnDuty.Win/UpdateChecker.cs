@@ -22,7 +22,7 @@ public sealed record UpdateCheckResult(
 /// </summary>
 public static class UpdateChecker
 {
-    public const string CurrentVersion = "5.2.0";
+    public const string CurrentVersion = "5.2.1";
     public const string RepoUrl = "https://github.com/xiaofei0367/cat-on-duty";
     public const string WorkBuddyUpdatePrompt =
         "帮我把电脑上的 Cat on Duty 从 https://github.com/xiaofei0367/cat-on-duty 拉取最新代码更新到最新版本，并重新编译启动。";
@@ -40,7 +40,7 @@ public static class UpdateChecker
         {
             Timeout = TimeSpan.FromSeconds(6)
         };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("CatOnDuty-Win/5.2");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("CatOnDuty-Win/5.2.1");
         client.DefaultRequestHeaders.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue
         {
             NoCache = true

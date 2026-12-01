@@ -1,4 +1,4 @@
-export const APP_VERSION = '5.2';
+export const APP_VERSION = '5.2.1';
 
 export type ToyType = 'yarn' | 'fish';
 export type CatState = 'busy' | 'stretchToSit' | 'idle' | 'stretchToSleep' | 'sleep';
