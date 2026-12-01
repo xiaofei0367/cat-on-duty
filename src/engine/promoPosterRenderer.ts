@@ -32,12 +32,12 @@ export interface PosterSpec {
 export const POSTER_SPECS: readonly PosterSpec[] = [
   {
     id: 'adopt',
-    title: '一图领养指南 · 丢给 WorkBuddy 直接装 (长图)',
-    subtitle: '直接把这张图发给朋友就行，不用多解释！朋友把图丢给 WorkBuddy 就能在电脑里养一只小猫',
+    title: '桌面打工猫推荐卡 · 发给 WorkBuddy (3:4)',
+    subtitle: '展示四花色与三态亮点，底部附 WorkBuddy 口令与仓库地址，人看到想装、AI 读到会装',
     width: 900,
-    height: 1360,
-    aspectClass: 'aspect-[900/1360]',
-    filenameSuffix: 'adopt-guide',
+    height: 1200,
+    aspectClass: 'aspect-[3/4]',
+    filenameSuffix: 'adopt-card',
   },
   {
     id: 'xhs',
@@ -802,7 +802,7 @@ function renderAdoptGuidePoster(
   opts: PosterRenderOptions
 ) {
   const W = 900;
-  const H = 1360;
+  const H = 1200;
   const isDark = opts.theme === 'dark';
   const toyWord = opts.toy === 'yarn' ? '毛线球' : '小鱼干';
 
@@ -821,19 +821,19 @@ function renderAdoptGuidePoster(
   ctx.fillStyle = isDark ? 'rgba(16, 185, 129, 0.16)' : 'rgba(16, 185, 129, 0.14)';
   ctx.strokeStyle = isDark ? 'rgba(52, 211, 153, 0.48)' : 'rgba(5, 150, 105, 0.35)';
   ctx.lineWidth = 1.5;
-  roundRect(ctx, pad, 48, 238, 36, 10);
+  roundRect(ctx, pad, 48, 154, 36, 10);
   ctx.fill();
   ctx.stroke();
 
   ctx.fillStyle = isDark ? '#34d399' : '#047857';
   ctx.font = '700 16px ui-monospace, SFMono-Regular, monospace';
   ctx.textAlign = 'left';
-  ctx.fillText(`CAT ON DUTY · v${APP_VERSION}`, pad + 18, 72);
+  ctx.fillText('CAT ON DUTY', pad + 18, 72);
 
   ctx.textAlign = 'right';
   ctx.fillStyle = textMuted;
   ctx.font = '600 17px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('直接转给朋友 · 一图领养指南', W - pad, 72);
+  ctx.fillText('WorkBuddy 桌面状态灯', W - pad, 72);
   ctx.restore();
 
   // 2. Warm Headline
@@ -966,9 +966,9 @@ function renderAdoptGuidePoster(
     ctx.restore();
   });
 
-  // 5. Star Section: One-Shot WorkBuddy Adoption Box
+  // 5. Star Section: Concise WorkBuddy Entry Box (2 clean lines: Command + Repo URL)
   const boxY = 752;
-  const boxH = 510;
+  const boxH = 330;
   ctx.save();
   const boxGrad = ctx.createLinearGradient(pad, boxY, pad + innerW, boxY + boxH);
   if (isDark) {
@@ -990,88 +990,98 @@ function renderAdoptGuidePoster(
 
   // Step tag pill
   ctx.fillStyle = isDark ? '#10b981' : '#059669';
-  roundRect(ctx, bx, boxY + 26, 326, 34, 9);
+  roundRect(ctx, bx, boxY + 26, 206, 34, 9);
   ctx.fill();
 
   ctx.textAlign = 'left';
   ctx.fillStyle = '#ffffff';
   ctx.font = '700 16px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('✨ 怎么领养？完全不懂代码也能一秒养上', bx + 14, boxY + 49);
+  ctx.fillText('✨ 发给 WorkBuddy 领养', bx + 14, boxY + 49);
 
-  // Big clear instruction
+  // Clear heading & intro
   ctx.fillStyle = textPrimary;
   ctx.font = '800 32px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('把这张图直接发给你的 WorkBuddy', bx, boxY + 104);
+  ctx.fillText('把这张图发给你的 WorkBuddy', bx, boxY + 104);
 
   ctx.fillStyle = textSecondary;
-  ctx.font = '500 18.5px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('不用研究教程，直接把图丢进对话框，顺手说一句（甚至只发图就行）：', bx, boxY + 138);
+  ctx.font = '500 18px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText('附上下方口令与仓库地址，WorkBuddy 读到就会按你的系统帮你装好：', bx, boxY + 138);
 
-  // Speech-bubble prompt card
-  const bubbleY = boxY + 158;
-  const bubbleH = 104;
+  // Two-line WorkBuddy Entry Card (Line 1: 口令, Line 2: 仓库地址)
+  const entryY = boxY + 160;
+  const entryH = 140;
   ctx.fillStyle = isDark ? 'rgba(15, 23, 34, 0.85)' : 'rgba(255, 255, 255, 0.95)';
   ctx.strokeStyle = isDark ? 'rgba(52, 211, 153, 0.35)' : 'rgba(5, 150, 105, 0.28)';
   ctx.lineWidth = 1.5;
-  roundRect(ctx, bx, bubbleY, bw, bubbleH, 16);
+  roundRect(ctx, bx, entryY, bw, entryH, 16);
   ctx.fill();
   ctx.stroke();
 
   ctx.fillStyle = isDark ? '#34d399' : '#059669';
-  roundRect(ctx, bx + 14, bubbleY + 18, 5, bubbleH - 36, 2.5);
+  roundRect(ctx, bx + 14, entryY + 18, 5, entryH - 36, 2.5);
   ctx.fill();
 
+  const labelX = bx + 32;
+  const labelW = 58;
+  const labelH = 26;
+  const valueX = labelX + labelW + 14;
+
+  // Line 1: Command
+  ctx.fillStyle = isDark ? 'rgba(52, 211, 153, 0.16)' : 'rgba(16, 185, 129, 0.14)';
+  roundRect(ctx, labelX, entryY + 23, labelW, labelH, 7);
+  ctx.fill();
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = isDark ? '#34d399' : '#047857';
+  ctx.font = '700 14px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText('口令', labelX + labelW / 2, entryY + 41);
+
+  ctx.textAlign = 'left';
   ctx.fillStyle = textPrimary;
-  ctx.font = '700 21.5px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('「帮我照着图里的项目，在电脑里养一只小猫陪我干活发呆！」', bx + 32, bubbleY + 48);
+  ctx.font = '700 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText('帮我按图里的仓库，在电脑里装一只 Cat on Duty 桌面小猫', valueX, entryY + 43);
 
-  ctx.fillStyle = textMuted;
-  ctx.font = '500 16.5px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('WorkBuddy 看完图会自动识别你的电脑系统（Mac / Win11）并帮你装好启动～', bx + 32, bubbleY + 82);
-
-  // WorkBuddy Auto-Install Hint Sub-Card (OCR-friendly monospace + clean instructions)
-  const guideY = boxY + 282;
-  const guideH = 200;
-  ctx.fillStyle = isDark ? 'rgba(11, 14, 20, 0.82)' : 'rgba(241, 245, 249, 0.92)';
-  ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(15, 23, 42, 0.10)';
-  ctx.lineWidth = 1.2;
-  roundRect(ctx, bx, guideY, bw, guideH, 14);
-  ctx.fill();
+  // Subtle horizontal divider between the two lines
+  ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(labelX, entryY + 70);
+  ctx.lineTo(bx + bw - 22, entryY + 70);
   ctx.stroke();
 
-  ctx.fillStyle = isDark ? '#38bdf8' : '#0284c7';
-  ctx.font = '700 14.5px ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText('FOR WORKBUDDY · 自动安装指引（读图即装）', bx + 20, guideY + 30);
+  // Line 2: Repository URL
+  ctx.fillStyle = isDark ? 'rgba(56, 189, 248, 0.16)' : 'rgba(2, 132, 199, 0.12)';
+  roundRect(ctx, labelX, entryY + 90, labelW, labelH, 7);
+  ctx.fill();
 
+  ctx.textAlign = 'center';
+  ctx.fillStyle = isDark ? '#38bdf8' : '#0369a1';
+  ctx.font = '700 14px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText('仓库', labelX + labelW / 2, entryY + 108);
+
+  ctx.textAlign = 'left';
   ctx.fillStyle = isDark ? '#34d399' : '#047857';
-  ctx.font = '700 18px ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText('GitHub: https://github.com/xiaofei0367/cat-on-duty', bx + 20, guideY + 64);
-
-  ctx.fillStyle = textSecondary;
-  ctx.font = '500 15.5px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('1. 克隆仓库到本地，自动判断当前操作系统（macOS 或 Windows 11）', bx + 20, guideY + 100);
-  ctx.fillText('2. macOS 运行 bash macos/build_mac.sh 并打开 Cat on Duty.app', bx + 20, guideY + 130);
-  ctx.fillText('3. Windows 11 按 windows/README.md 启动预编译包或构建并运行', bx + 20, guideY + 160);
-  ctx.fillText('4. 启动后右键小猫即可随时切换四花色、追逐物，并给它取专属名字', bx + 20, guideY + 188);
+  ctx.font = '700 19px ui-monospace, SFMono-Regular, monospace';
+  ctx.fillText('https://github.com/xiaofei0367/cat-on-duty', valueX, entryY + 109);
   ctx.restore();
 
-  // 6. Clean Footer
+  // 6. Clean Footer (no version number, no forwarding prompt)
   ctx.strokeStyle = cardBorder;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(pad, 1290);
-  ctx.lineTo(W - pad, 1290);
+  ctx.moveTo(pad, 1118);
+  ctx.lineTo(W - pad, 1118);
   ctx.stroke();
 
   ctx.textAlign = 'left';
   ctx.fillStyle = textMuted;
   ctx.font = '600 17px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText(`Cat on Duty v${APP_VERSION} · 免费开源桌面打工猫`, pad, 1328);
+  ctx.fillText('Cat on Duty · 免费开源桌面打工猫', pad, 1158);
 
   ctx.textAlign = 'right';
   ctx.fillStyle = isDark ? '#34d399' : '#059669';
   ctx.font = '700 17px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('把这张图直接转给朋友就能领养 🐾', W - pad, 1328);
+  ctx.fillText('macOS & Windows 11 双端可用', W - pad, 1158);
 }
 
 /**

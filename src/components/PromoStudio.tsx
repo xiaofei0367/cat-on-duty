@@ -798,10 +798,10 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
             <ImageIcon className="h-4 w-4 text-sky-400" />
             <div>
               <h2 className="text-sm font-medium text-zinc-100">
-                v{APP_VERSION} 社交媒体高清配图 & 一图领养指南（四花色真机原画实时合成）
+                社交媒体高清配图 & 桌面打工猫推荐卡（四花色真机原画实时合成）
               </h2>
               <p className="text-xs text-zinc-400">
-                含「一图领养指南」（直接发给朋友，丢给 WorkBuddy 就能自动装小猫）及三张社媒尺寸海报；切换上方花色 / 深浅主题 / 追逐物实时刷新。
+                含「桌面打工猫推荐卡」（附 WorkBuddy 口令与仓库地址）及三张社媒尺寸海报；切换上方花色 / 深浅主题 / 追逐物实时刷新。
               </p>
             </div>
           </div>
@@ -810,7 +810,10 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {POSTER_SPECS.map((spec) => {
             const src = posterUrls[spec.id];
-            const filename = `cat-on-duty-v${APP_VERSION}-${spec.filenameSuffix}-${promoBreed}-${promoTheme}.png`;
+            const filename =
+              spec.id === 'adopt'
+                ? `cat-on-duty-${spec.filenameSuffix}-${promoBreed}-${promoTheme}.png`
+                : `cat-on-duty-v${APP_VERSION}-${spec.filenameSuffix}-${promoBreed}-${promoTheme}.png`;
             return (
               <div
                 key={spec.id}
@@ -860,7 +863,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
                         spec.id === 'adopt' ? 'text-zinc-950' : 'text-sky-400'
                       }`}
                     />
-                    <span>{spec.id === 'adopt' ? '下载一图领养指南 (.png)' : '下载无损 PNG'}</span>
+                    <span>{spec.id === 'adopt' ? '下载推荐卡 (.png)' : '下载无损 PNG'}</span>
                   </a>
                 </div>
               </div>
