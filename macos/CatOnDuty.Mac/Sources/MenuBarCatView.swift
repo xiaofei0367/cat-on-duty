@@ -96,7 +96,7 @@ final class MenuBarCatController: NSObject, WKScriptMessageHandler, WKNavigation
 
         webView.navigationDelegate = self
         webView.setValue(false, forKey: "drawsBackground")
-        webView.autoresizingMask = [.width, .height]
+        webView.translatesAutoresizingMaskIntoConstraints = false
         if #available(macOS 13.3, *) {
             webView.isInspectable = true
         }
@@ -105,10 +105,19 @@ final class MenuBarCatController: NSObject, WKScriptMessageHandler, WKNavigation
 
         if let button = statusItem.button {
             button.title = ""
-            button.image = nil
+            button.image = NSImage(size: NSSize(width: Self.defaultIdleWidth, height: Self.menuBarHeight))
             button.toolTip = "Cat on Duty v5.1"
-            webView.frame = button.bounds
             button.addSubview(webView)
+
+            let minHeightConstraint = webView.heightAnchor.constraint(greaterThanOrEqualToConstant: Self.menuBarHeight)
+            minHeightConstraint.priority = NSLayoutConstraint.Priority(999)
+            NSLayoutConstraint.activate([
+                webView.leadingAnchor.constraint(equalTo: button.leadingAnchor),
+                webView.trailingAnchor.constraint(equalTo: button.trailingAnchor),
+                webView.topAnchor.constraint(equalTo: button.topAnchor),
+                webView.bottomAnchor.constraint(equalTo: button.bottomAnchor),
+                minHeightConstraint,
+            ])
 
             // Automatically track macOS menu bar dark/light appearance changes (wallpaper or system theme)
             appearanceObservation = button.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
@@ -238,7 +247,7 @@ final class MenuBarCatController: NSObject, WKScriptMessageHandler, WKNavigation
         currentWidth = targetWidth
         statusItem.length = targetWidth
         if let button = statusItem.button {
-            webView.frame = button.bounds
+            button.image = NSImage(size: NSSize(width: targetWidth, height: Self.menuBarHeight))
         }
     }
 
