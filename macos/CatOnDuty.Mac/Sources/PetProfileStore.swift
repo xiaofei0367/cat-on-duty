@@ -1,23 +1,27 @@
 import Foundation
 
 struct PetProfileSummary {
+    static let stage2ThresholdTokens: Int64 = 20_000_000
+    static let stage3ThresholdTokens: Int64 = 100_000_000
+
     let petName: String
     let breed: String
-    let weightKg: Double
     let growthEnabled: Bool
-    let todayTokensBurned: Int64
-    let totalTokensBurned: Int64
+    let todayTokens: Int64
+    let totalTokensAllTime: Int64
+    let todayDate: String
 
     var stage: Int {
-        if weightKg < 4.0 { return 1 }
-        if weightKg < 5.8 { return 2 }
+        if !growthEnabled { return 2 }
+        if todayTokens < Self.stage2ThresholdTokens { return 1 }
+        if todayTokens < Self.stage3ThresholdTokens { return 2 }
         return 3
     }
 
     var stageTitle: String {
         switch stage {
         case 1: return "小奶猫"
-        case 2: return "标准形态"
+        case 2: return "标准成年猫"
         default: return "糯米大猫球"
         }
     }
@@ -25,7 +29,6 @@ struct PetProfileSummary {
     var breedLabel: String {
         switch breed {
         case "tuxedo": return "奶牛猫"
-        case "orange": return "大橘"
         case "calico": return "三花"
         default: return "经典剪影"
         }
@@ -34,18 +37,40 @@ struct PetProfileSummary {
     static let `default` = PetProfileSummary(
         petName: "小煤球",
         breed: "classic",
-        weightKg: 4.2,
         growthEnabled: true,
-        todayTokensBurned: 0,
-        totalTokensBurned: 0
+        todayTokens: 0,
+        totalTokensAllTime: 0,
+        todayDate: WorkBuddyMonitor.localDateString(for: Date())
     )
 
+    func withTodayTokens(_ tokens: Int64, date: String) -> PetProfileSummary {
+        PetProfileSummary(
+            petName: petName,
+            breed: breed,
+            growthEnabled: growthEnabled,
+            todayTokens: max(0, tokens),
+            totalTokensAllTime: max(totalTokensAllTime, tokens),
+            todayDate: date
+        )
+    }
+
     func formatMenuHeader() -> String {
-        "\(petName) · \(breedLabel)"
+        "\(petName) · \(breedLabel) · Lv.\(stage) \(stageTitle)"
     }
 
     func formatTokenLine() -> String {
-        "今日燃脂 \(Self.formatCompactTokens(todayTokensBurned)) · 累计 \(Self.formatCompactTokens(totalTokensBurned))"
+        if !growthEnabled {
+            return "今日投喂 \(Self.formatCompactTokens(todayTokens)) · 变形已锁定（标准成年猫）"
+        }
+        let targetHint: String
+        if todayTokens < Self.stage2ThresholdTokens {
+            targetHint = "距成年 20M"
+        } else if todayTokens < Self.stage3ThresholdTokens {
+            targetHint = "距大猫球 100M"
+        } else {
+            targetHint = "已满格"
+        }
+        return "今日投喂 \(Self.formatCompactTokens(todayTokens))（\(targetHint) · 00:00 重置）"
     }
 
     static func formatCompactTokens(_ tokens: Int64) -> String {
@@ -60,7 +85,7 @@ struct PetProfileSummary {
     }
 }
 
-/// Persists the frontend-authoritative v5.2 pet profile JSON atomically
+/// Persists the frontend-authoritative v5.3.0 pet profile JSON atomically
 /// to `~/Library/Application Support/CatOnDuty/pet-profile.json`.
 final class PetProfileStore {
     private let fileURL: URL
@@ -145,32 +170,30 @@ final class PetProfileStore {
         let rawName = (dict["petName"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let petName = rawName.isEmpty ? "小煤球" : String(rawName.prefix(12))
 
+        // v5.3.0: orange temporarily retired; legacy 'orange' gracefully falls back to 'classic'
         let rawBreed = dict["breed"] as? String ?? "classic"
-        let validBreeds: Set<String> = ["classic", "tuxedo", "orange", "calico"]
+        let validBreeds: Set<String> = ["classic", "tuxedo", "calico"]
         let breed = validBreeds.contains(rawBreed) ? rawBreed : "classic"
 
-        let weight = parseDouble(dict["weightKg"]) ?? 4.2
-        let clampedWeight = min(9.0, max(3.0, weight))
-
         let growthEnabled = (dict["growthEnabled"] as? Bool) ?? true
-        let todayTokens = parseInt64(dict["todayTokensBurned"]) ?? 0
-        let totalTokens = parseInt64(dict["totalTokensBurned"]) ?? 0
+        let todayKey = WorkBuddyMonitor.localDateString(for: Date())
+        let storedDate = (dict["todayDate"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? todayKey
+
+        let rawToday = parseInt64(dict["todayTokens"]) ?? parseInt64(dict["todayTokensBurned"]) ?? 0
+        let todayTokens = (storedDate == todayKey) ? max(0, rawToday) : 0
+        let totalTokensAllTime = max(
+            todayTokens,
+            parseInt64(dict["totalTokensAllTime"]) ?? parseInt64(dict["totalTokensBurned"]) ?? 0
+        )
 
         return PetProfileSummary(
             petName: petName,
             breed: breed,
-            weightKg: clampedWeight,
             growthEnabled: growthEnabled,
-            todayTokensBurned: max(0, todayTokens),
-            totalTokensBurned: max(0, totalTokens)
+            todayTokens: todayTokens,
+            totalTokensAllTime: totalTokensAllTime,
+            todayDate: todayKey
         )
-    }
-
-    private static func parseDouble(_ value: Any?) -> Double? {
-        if let d = value as? Double { return d }
-        if let i = value as? Int { return Double(i) }
-        if let n = value as? NSNumber { return n.doubleValue }
-        return nil
     }
 
     private static func parseInt64(_ value: Any?) -> Int64? {

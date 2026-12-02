@@ -1,22 +1,17 @@
 import {
   APP_VERSION,
-  BUSY_W,
   getToyMeta,
-  IDLE_W,
   MenuBarTheme,
   PetBreedId,
-  SLEEP_W,
-  STRETCH_W,
+  PetStage,
   ToyType,
 } from '../types/catOnDuty';
 import {
-  renderChaseFrame,
-  renderSittingFrame,
-  renderSleepingFrame,
-  renderStretchingFrame,
-  SpriteBank,
-} from './catRenderer';
-import { computeBodyMorph, getBreedMeta, PET_BREEDS } from './petGrowthEngine';
+  renderV6AtlasFrame,
+  V6AtlasBank,
+  v6CanvasWidth,
+} from './v6AtlasRenderer';
+import { getBreedMeta, PET_BREEDS } from './petGrowthEngine';
 
 export type PosterFormatId = 'adopt' | 'xhs' | 'wide' | 'square';
 
@@ -34,7 +29,7 @@ export const POSTER_SPECS: readonly PosterSpec[] = [
   {
     id: 'adopt',
     title: '桌面打工猫推荐卡 · 发给 WorkBuddy (3:4)',
-    subtitle: '展示四花色与三态亮点，底部附 WorkBuddy 口令与仓库地址，人看到想装、AI 读到会装',
+    subtitle: '展示三款定稿花色与每日喂食变形亮点，底部附 WorkBuddy 口令与仓库地址',
     width: 900,
     height: 1200,
     aspectClass: 'aspect-[3/4]',
@@ -43,7 +38,7 @@ export const POSTER_SPECS: readonly PosterSpec[] = [
   {
     id: 'xhs',
     title: '小红书 / 竖屏封面 (3:4)',
-    subtitle: '适合小红书、抖音图文、朋友圈长图 · 含四花色全家福与四态展示',
+    subtitle: '适合小红书、抖音图文、朋友圈长图 · 含三花色全家福与四态展示',
     width: 900,
     height: 1200,
     aspectClass: 'aspect-[3/4]',
@@ -60,8 +55,8 @@ export const POSTER_SPECS: readonly PosterSpec[] = [
   },
   {
     id: 'square',
-    title: '正方形四花色卡片 (1:1)',
-    subtitle: '适合即刻、微信配图、Product Hunt 缩略图 · 2×2 四品种四姿态',
+    title: '正方形三形态进化卡片 (1:1)',
+    subtitle: '适合即刻、微信配图、Product Hunt 缩略图 · 2×2 展示三花色与大猫球进化',
     width: 1080,
     height: 1080,
     aspectClass: 'aspect-square',
@@ -100,39 +95,31 @@ function roundRect(
 }
 
 function renderSpriteTile(
-  bank: SpriteBank,
+  bank: V6AtlasBank,
   pose: PoseKind,
   breed: PetBreedId,
   dark: boolean,
   toy: ToyType,
-  zoom: number
+  zoom: number,
+  stage: PetStage = 2
 ): HTMLCanvasElement {
-  const morph = computeBodyMorph(4.5, false, breed);
-  const logicalW =
-    pose === 'busy'
-      ? BUSY_W
-      : pose === 'stretch'
-        ? STRETCH_W
-        : pose === 'sleep'
-          ? SLEEP_W
-          : IDLE_W;
+  const logicalW = v6CanvasWidth(pose, stage);
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(logicalW * zoom);
   canvas.height = Math.ceil(18 * zoom);
   const sctx = canvas.getContext('2d');
   if (!sctx) return canvas;
 
-  if (pose === 'busy') {
-    // Frame 2 is the iconic mid-stride flying leap chasing the toy
-    renderChaseFrame(sctx, bank, zoom, dark, toy, 0.36, 2, 0, morph);
-  } else if (pose === 'stretch') {
-    // t = 1.48s captures the peak arched stretch bow cleanly
-    renderStretchingFrame(sctx, bank, zoom, dark, toy, 1.48, 'sit', 1.0, morph);
-  } else if (pose === 'idle') {
-    renderSittingFrame(sctx, bank, zoom, dark, toy, false, 1.0, morph);
-  } else {
-    renderSleepingFrame(sctx, bank, zoom, dark, toy, 1.1, morph);
-  }
+  renderV6AtlasFrame(sctx, bank, zoom, {
+    stage,
+    pose,
+    breed,
+    toy,
+    dark,
+    time: pose === 'busy' ? 0.36 : pose === 'sleep' ? 1.1 : 0.4,
+    runFrame: 2,
+    stretchProgress: pose === 'stretch' ? 0.48 : undefined,
+  });
   return canvas;
 }
 
@@ -221,7 +208,7 @@ function drawBreedSwatches(
 
 function renderXhsPoster(
   ctx: CanvasRenderingContext2D,
-  bank: SpriteBank,
+  bank: V6AtlasBank,
   opts: PosterRenderOptions
 ) {
   const W = 900;
@@ -372,15 +359,15 @@ function renderXhsPoster(
     ctx.restore();
   });
 
-  // Section: 4 Approved v5.2 Breeds Showcase
+  // Section: 3 Approved v5.3 Breeds Showcase
   const breedSectionY = 812;
   ctx.textAlign = 'left';
   ctx.fillStyle = textPrimary;
   ctx.font = '700 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('v5.2 四款原画精修花色 · 一键随心切换', pad, breedSectionY);
+  ctx.fillText('v5.3 三款定稿 @4x 花色 · 每日喂食三形态进化', pad, breedSectionY);
 
   const breedCardY = breedSectionY + 22;
-  const breedCardW = (W - pad * 2 - gap * 3) / 4;
+  const breedCardW = (W - pad * 2 - gap * (PET_BREEDS.length - 1)) / PET_BREEDS.length;
   const breedCardH = 228;
 
   PET_BREEDS.forEach((b, idx) => {
@@ -444,7 +431,7 @@ function renderXhsPoster(
 
 function renderWidePoster(
   ctx: CanvasRenderingContext2D,
-  bank: SpriteBank,
+  bank: V6AtlasBank,
   opts: PosterRenderOptions
 ) {
   const W = 1600;
@@ -491,8 +478,8 @@ function renderWidePoster(
   const features = [
     {
       accent: '#34d399',
-      title: '四款原画精修花色',
-      desc: '经典剪影 · 奶牛猫 · 大橘 · 三花，100% 保留原版手绘神态',
+      title: '三款 @4x 精修花色 + 三形态进化',
+      desc: '经典剪影 · 奶牛猫 · 三花，每天吃 Token 从小奶猫长成大猫球',
     },
     {
       accent: '#38bdf8',
@@ -585,15 +572,15 @@ function renderWidePoster(
   ctx.textAlign = 'left';
   ctx.fillStyle = textPrimary;
   ctx.font = '700 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('四款原画花色全家福', rightX + 28, breedsY + 44);
+  ctx.fillText('三款 @4x 定稿花色全家福', rightX + 28, breedsY + 44);
 
   ctx.textAlign = 'right';
   ctx.fillStyle = isDark ? '#34d399' : '#059669';
   ctx.font = '600 16px ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText('4 BREEDS · 100% ORIGINAL SILHOUETTE', rightX + rightW - 28, breedsY + 42);
+  ctx.fillText('3 BREEDS × 3 STAGES · @4X ATLAS', rightX + rightW - 28, breedsY + 42);
 
   const innerGap = 16;
-  const tileW = (rightW - 56 - innerGap * 3) / 4;
+  const tileW = (rightW - 56 - innerGap * (PET_BREEDS.length - 1)) / PET_BREEDS.length;
   const tileH = 248;
   const tileY = breedsY + 68;
 
@@ -686,7 +673,7 @@ function renderWidePoster(
 
 function renderSquarePoster(
   ctx: CanvasRenderingContext2D,
-  bank: SpriteBank,
+  bank: V6AtlasBank,
   opts: PosterRenderOptions
 ) {
   const W = 1080;
@@ -710,24 +697,25 @@ function renderSquarePoster(
 
   ctx.fillStyle = textPrimary;
   ctx.font = '800 50px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('四花色 · 桌面打工猫全家福', pad, 146);
+  ctx.fillText('每日喂食三形态 · 桌面打工猫', pad, 146);
 
   ctx.textAlign = 'right';
   ctx.fillStyle = textMuted;
   ctx.font = '600 18px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('WorkBuddy 双端状态灯', W - pad, 82);
+  ctx.fillText('00:00 重置 · 20M / 100M 进化', W - pad, 82);
 
-  // 2x2 Grid showcasing all 4 approved breeds in 4 distinct signature poses
+  // 2x2 Grid showcasing finalized breeds & 3 growth stages
   const cards: {
     breed: PetBreedId;
+    stage: PetStage;
     pose: PoseKind;
     poseTitle: string;
     accent: string;
   }[] = [
-    { breed: 'classic', pose: 'busy', poseTitle: `干活中 · 追${toyWord}`, accent: '#38bdf8' },
-    { breed: 'tuxedo', pose: 'stretch', poseTitle: '刚完工 · 丝滑伸懒腰', accent: '#34d399' },
-    { breed: 'orange', pose: 'idle', poseTitle: '待命中 · 蹲坐眨眼', accent: '#22c55e' },
-    { breed: 'calico', pose: 'sleep', poseTitle: '久闲中 · 趴睡打盹', accent: '#f59e0b' },
+    { breed: 'classic', stage: 1, pose: 'busy', poseTitle: `Lv.1 小奶猫 · 蹦跳追${toyWord}`, accent: '#38bdf8' },
+    { breed: 'tuxedo', stage: 2, pose: 'stretch', poseTitle: 'Lv.2 标准成年猫 · 丝滑伸懒腰', accent: '#34d399' },
+    { breed: 'calico', stage: 2, pose: 'idle', poseTitle: 'Lv.2 三花 · 蹲坐眨眼待命', accent: '#22c55e' },
+    { breed: 'calico', stage: 3, pose: 'sleep', poseTitle: 'Lv.3 糯米大猫球 · 吃饱打盹', accent: '#f59e0b' },
   ];
 
   const gridTop = 186;
@@ -755,7 +743,7 @@ function renderSquarePoster(
     roundRect(ctx, cx + 22, cy + 22, cellW - 44, 232, 18);
     ctx.fill();
 
-    const sp = renderSpriteTile(bank, c.pose, c.breed, isDark, opts.toy, 5.0);
+    const sp = renderSpriteTile(bank, c.pose, c.breed, isDark, opts.toy, 5.0, c.stage);
     drawSpriteCentered(ctx, sp, cx + 22, cy + 22, cellW - 44, 232);
 
     // Bottom metadata inside card
@@ -799,7 +787,7 @@ function renderSquarePoster(
 
 function renderAdoptGuidePoster(
   ctx: CanvasRenderingContext2D,
-  bank: SpriteBank,
+  bank: V6AtlasBank,
   opts: PosterRenderOptions
 ) {
   const W = 900;
@@ -841,16 +829,16 @@ function renderAdoptGuidePoster(
   ctx.textAlign = 'left';
   ctx.fillStyle = textPrimary;
   ctx.font = '800 52px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('送你一只住进电脑里的', pad, 156);
+  ctx.fillText('送你一只吃 Token 长胖的', pad, 156);
   ctx.fillText('AI 桌面打工小猫', pad, 222);
 
   ctx.fillStyle = textMuted;
   ctx.font = '500 21px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('干活时陪你冲刺，完工伸懒腰报喜，没事干就蜷成团陪你发呆', pad, 264);
+  ctx.fillText('每天从小奶猫开始，用得越多吃得越圆，凌晨 0 点重置开启新一天', pad, 264);
 
-  // 3. Four-Breed Lineup Strip
-  const breedGap = 14;
-  const breedW = (innerW - breedGap * 3) / 4;
+  // 3. Three-Breed Lineup Strip
+  const breedGap = 16;
+  const breedW = (innerW - breedGap * (PET_BREEDS.length - 1)) / PET_BREEDS.length;
   const breedH = 172;
   const breedY = 294;
 
@@ -873,7 +861,7 @@ function renderAdoptGuidePoster(
     roundRect(ctx, bx + 12, breedY + 12, breedW - 24, 98, 12);
     ctx.fill();
 
-    const sp = renderSpriteTile(bank, 'idle', b.id, isDark, opts.toy, 3.5);
+    const sp = renderSpriteTile(bank, 'idle', b.id, isDark, opts.toy, 3.5, 2);
     drawSpriteCentered(ctx, sp, bx + 12, breedY + 12, breedW - 24, 98);
 
     ctx.textAlign = 'center';
@@ -896,18 +884,19 @@ function renderAdoptGuidePoster(
   ctx.fillStyle = textMuted;
   ctx.font = '500 16px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
   ctx.fillText(
-    '四款原画花色随心切 · 支持自定义起名 · macOS 菜单栏 & Windows 11 悬浮挂件双端可用',
+    '三款 @4x 精修花色随心切 · 5 款新版追逐玩具 · macOS & Windows 11 双端可用',
     W / 2,
     494
   );
 
-  // 4. Three-State Life Rhythm Cards
+  // 4. Three-Stage Daily Token Feeding Showcase (Lv.1 -> Lv.2 -> Lv.3)
   ctx.textAlign = 'left';
   ctx.fillStyle = textPrimary;
   ctx.font = '700 19px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('它会在你的屏幕角落陪你做这些事：', pad, 538);
+  ctx.fillText('Token 就是猫粮 · 每日三形态进化（凌晨 0:00 重置）：', pad, 538);
 
   const rhythmCards: {
+    stage: PetStage;
     pose: PoseKind;
     title: string;
     desc1: string;
@@ -915,24 +904,27 @@ function renderAdoptGuidePoster(
     accent: string;
   }[] = [
     {
+      stage: 1,
       pose: 'busy',
-      title: 'AI 干活 · 全速冲刺',
-      desc1: `WorkBuddy 写代码思考时`,
-      desc2: `狂追${toyWord}，不用切屏偷看`,
+      title: 'Lv.1 小奶猫 · <20M',
+      desc1: `干活时蹦跳狂追${toyWord}`,
+      desc2: '每天打开都是元气奶猫',
       accent: '#38bdf8',
     },
     {
+      stage: 2,
       pose: 'stretch',
-      title: '任务完成 · 伸懒腰报喜',
-      desc1: '刚写完就舒展伸个大懒腰',
-      desc2: '再乖乖坐下眨眼等你验收',
+      title: 'Lv.2 成年猫 · 20~100M',
+      desc1: '吃够 20M Token 长大成年',
+      desc2: '完工伸懒腰坐下等你验收',
       accent: '#34d399',
     },
     {
+      stage: 3,
       pose: 'sleep',
-      title: '摸鱼放空 · 陪你发呆',
-      desc1: '久闲没任务就蜷身呼呼睡',
-      desc2: '飘出小 zzz，新活一来秒醒',
+      title: 'Lv.3 大猫球 · ≥100M',
+      desc1: '破亿吃成圆滚滚糯米球',
+      desc2: '久闲蜷身打盹飘出小 zzz',
       accent: '#f59e0b',
     },
   ];
@@ -952,12 +944,12 @@ function renderAdoptGuidePoster(
     ctx.fill();
     ctx.stroke();
 
-    const sp = renderSpriteTile(bank, rc.pose, opts.featuredBreed, isDark, opts.toy, 3.1);
+    const sp = renderSpriteTile(bank, rc.pose, opts.featuredBreed, isDark, opts.toy, 3.1, rc.stage);
     drawSpriteCentered(ctx, sp, rx + 12, rY + 12, rW - 24, 72);
 
     ctx.textAlign = 'center';
     ctx.fillStyle = rc.accent;
-    ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.font = '700 17.5px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
     ctx.fillText(rc.title, rx + rW / 2, rY + 110);
 
     ctx.fillStyle = textMuted;
@@ -1090,7 +1082,7 @@ function renderAdoptGuidePoster(
  * using the exact approved in-app sprites for all 4 breeds.
  */
 export function renderPromoPosterDataUrl(
-  bank: SpriteBank,
+  bank: V6AtlasBank,
   format: PosterFormatId,
   options: PosterRenderOptions
 ): string {

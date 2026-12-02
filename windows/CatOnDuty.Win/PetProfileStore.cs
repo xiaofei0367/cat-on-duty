@@ -7,50 +7,84 @@ namespace CatOnDuty.Win;
 
 public sealed class PetProfileSummary
 {
+    public const long Stage2ThresholdTokens = 20_000_000L;
+    public const long Stage3ThresholdTokens = 100_000_000L;
+
     public string PetName { get; set; } = "小煤球";
     public string Breed { get; set; } = "classic";
-    public double WeightKg { get; set; } = 4.2;
     public bool GrowthEnabled { get; set; } = true;
-    public long TodayTokensBurned { get; set; }
-    public long TotalTokensBurned { get; set; }
+    public long TodayTokens { get; set; }
+    public long TotalTokensAllTime { get; set; }
+    public string TodayDate { get; set; } = SignalMonitor.FormatLocalDate(DateTime.Now);
 
-    public int Stage => WeightKg < 4.0 ? 1 : WeightKg < 5.8 ? 2 : 3;
+    public int Stage => !GrowthEnabled
+        ? 2
+        : TodayTokens < Stage2ThresholdTokens
+            ? 1
+            : TodayTokens < Stage3ThresholdTokens
+                ? 2
+                : 3;
 
     public string StageTitle => Stage switch
     {
         1 => "小奶猫",
-        2 => "标准形态",
+        2 => "标准成年猫",
         _ => "糯米大猫球"
     };
 
     public string BreedDisplayName => Breed switch
     {
         "tuxedo" => "奶牛猫",
-        "orange" => "大橘",
         "calico" => "三花",
         _ => "经典剪影"
     };
 
+    public PetProfileSummary WithTodayTokens(long todayTokens, string todayDate)
+    {
+        long safeTokens = Math.Max(0, todayTokens);
+        return new PetProfileSummary
+        {
+            PetName = PetName,
+            Breed = Breed,
+            GrowthEnabled = GrowthEnabled,
+            TodayTokens = safeTokens,
+            TotalTokensAllTime = Math.Max(TotalTokensAllTime, safeTokens),
+            TodayDate = todayDate
+        };
+    }
+
     public string FormatMenuHeader()
     {
-        return $"{PetName} · {BreedDisplayName}";
+        return $"{PetName} · {BreedDisplayName} · Lv.{Stage} {StageTitle}";
     }
 
     public string FormatTokenLine()
     {
-        return $"今日燃脂 {FormatTokens(TodayTokensBurned)} · 累计 {FormatTokens(TotalTokensBurned)} Tokens";
+        if (!GrowthEnabled)
+        {
+            return $"今日投喂 {FormatTokens(TodayTokens)} · 变形已锁定（标准成年猫）";
+        }
+
+        string targetHint = TodayTokens < Stage2ThresholdTokens
+            ? "距成年 20M"
+            : TodayTokens < Stage3ThresholdTokens
+                ? "距大猫球 100M"
+                : "已满格";
+
+        return $"今日投喂 {FormatTokens(TodayTokens)}（{targetHint} · 00:00 重置）";
     }
 
-    private static string FormatTokens(long tokens)
+    public static string FormatTokens(long tokens)
     {
-        if (tokens >= 1_000_000) return (tokens / 1_000_000.0).ToString("0.00", CultureInfo.InvariantCulture) + "M";
-        if (tokens >= 1_000) return (tokens / 1_000.0).ToString("0.0", CultureInfo.InvariantCulture) + "K";
-        return tokens.ToString(CultureInfo.InvariantCulture);
+        long safe = Math.Max(0, tokens);
+        if (safe >= 1_000_000) return (safe / 1_000_000.0).ToString("0.0", CultureInfo.InvariantCulture) + "M";
+        if (safe >= 1_000) return (safe / 1_000.0).ToString("0.0", CultureInfo.InvariantCulture) + "k";
+        return safe.ToString(CultureInfo.InvariantCulture);
     }
 }
 
 /// <summary>
-/// Atomic local persistence for the v5.2 electronic pet profile
+/// Atomic local persistence for the v5.3.0 electronic pet profile
 /// (%APPDATA%\CatOnDuty\pet-profile.json). The React engine remains the sole
 /// authority for growth math; the native host only stores/replays the JSON blob
 /// and extracts display metadata for menus.
@@ -174,7 +208,8 @@ public sealed class PetProfileStore
 
     private static PetProfileSummary ParseSummary(JsonElement obj)
     {
-        var s = new PetProfileSummary();
+        var todayKey = SignalMonitor.FormatLocalDate(DateTime.Now);
+        var s = new PetProfileSummary { TodayDate = todayKey };
 
         if (obj.TryGetProperty("petName", out var nameProp) && nameProp.ValueKind == JsonValueKind.String)
         {
@@ -185,19 +220,14 @@ public sealed class PetProfileStore
             }
         }
 
+        // v5.3.0: orange temporarily retired; legacy 'orange' falls back to 'classic'
         if (obj.TryGetProperty("breed", out var breedProp) && breedProp.ValueKind == JsonValueKind.String)
         {
             var breed = breedProp.GetString()?.Trim();
-            if (breed is "classic" or "tuxedo" or "orange" or "calico")
+            if (breed is "classic" or "tuxedo" or "calico")
             {
                 s.Breed = breed;
             }
-        }
-
-        if (obj.TryGetProperty("weightKg", out var weightProp) && weightProp.ValueKind == JsonValueKind.Number
-            && weightProp.TryGetDouble(out var weight))
-        {
-            s.WeightKg = Math.Clamp(weight, 3.0, 9.0);
         }
 
         if (obj.TryGetProperty("growthEnabled", out var geProp)
@@ -206,18 +236,61 @@ public sealed class PetProfileStore
             s.GrowthEnabled = geProp.GetBoolean();
         }
 
-        if (obj.TryGetProperty("todayTokensBurned", out var todayProp) && todayProp.ValueKind == JsonValueKind.Number
-            && todayProp.TryGetInt64(out var todayTokens))
+        string storedDate = todayKey;
+        if (obj.TryGetProperty("todayDate", out var dateProp) && dateProp.ValueKind == JsonValueKind.String)
         {
-            s.TodayTokensBurned = Math.Max(0, todayTokens);
+            var d = dateProp.GetString()?.Trim();
+            if (!string.IsNullOrEmpty(d))
+            {
+                storedDate = d;
+            }
         }
 
-        if (obj.TryGetProperty("totalTokensBurned", out var totalProp) && totalProp.ValueKind == JsonValueKind.Number
-            && totalProp.TryGetInt64(out var totalTokens))
+        long rawToday = 0;
+        if (TryGetLong(obj, "todayTokens", out var v2Today))
         {
-            s.TotalTokensBurned = Math.Max(0, totalTokens);
+            rawToday = v2Today;
         }
+        else if (TryGetLong(obj, "todayTokensBurned", out var v1Today))
+        {
+            rawToday = v1Today;
+        }
+
+        s.TodayTokens = string.Equals(storedDate, todayKey, StringComparison.Ordinal)
+            ? Math.Max(0, rawToday)
+            : 0;
+
+        long rawAllTime = 0;
+        if (TryGetLong(obj, "totalTokensAllTime", out var v2Total))
+        {
+            rawAllTime = v2Total;
+        }
+        else if (TryGetLong(obj, "totalTokensBurned", out var v1Total))
+        {
+            rawAllTime = v1Total;
+        }
+
+        s.TotalTokensAllTime = Math.Max(s.TodayTokens, Math.Max(0, rawAllTime));
 
         return s;
+    }
+
+    private static bool TryGetLong(JsonElement obj, string propName, out long value)
+    {
+        if (obj.TryGetProperty(propName, out var prop) && prop.ValueKind == JsonValueKind.Number)
+        {
+            if (prop.TryGetInt64(out var l))
+            {
+                value = l;
+                return true;
+            }
+            if (prop.TryGetDouble(out var d))
+            {
+                value = (long)Math.Round(d);
+                return true;
+            }
+        }
+        value = 0;
+        return false;
     }
 }

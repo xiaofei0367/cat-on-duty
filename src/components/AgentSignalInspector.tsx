@@ -11,7 +11,8 @@ import {
   ToyType,
 } from '../types/catOnDuty';
 import { SAMPLE_JSONL_PRESETS } from '../engine/jsonlParser';
-import { widthForState } from '../engine/catRenderer';
+import { v6WidthForCatState } from '../engine/v6AtlasRenderer';
+import { formatTokenCount } from '../engine/petGrowthEngine';
 
 interface AgentSignalInspectorProps {
   catState: CatState;
@@ -34,6 +35,7 @@ interface AgentSignalInspectorProps {
   onAppendJsonl: (line: string) => void;
   onTriggerStretchToSit: () => void;
   onTriggerStretchToSleep: () => void;
+  onFeedTokens: (deltaTokens: number) => void;
   onOpenGrowthTab: () => void;
 }
 
@@ -105,10 +107,11 @@ export const AgentSignalInspector: React.FC<AgentSignalInspectorProps> = ({
   onAppendJsonl,
   onTriggerStretchToSit,
   onTriggerStretchToSleep,
+  onFeedTokens,
   onOpenGrowthTab,
 }) => {
   const info = STATE_INFO[catState];
-  const currentW = widthForState(catState, petDerived.morph);
+  const currentW = v6WidthForCatState(catState, petDerived.stage);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -172,20 +175,29 @@ export const AgentSignalInspector: React.FC<AgentSignalInspectorProps> = ({
               <div className="flex items-center gap-1.5 text-xs text-zinc-200">
                 <Palette className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
                 <span className="truncate font-medium">
-                  {petProfile.petName} · {petDerived.breedMeta.name}
+                  {petProfile.petName} · {petDerived.breedMeta.name} · Lv.{petDerived.stage} {petDerived.stageMeta.title}
                 </span>
               </div>
-              <div className="truncate text-[11px] text-zinc-400">
-                4 款精修花色与自定义昵称
+              <div className="truncate font-mono text-[11px] text-zinc-400 tabular-nums">
+                今日投喂 {formatTokenCount(petDerived.activeTodayTokens)} · 20M / 100M 进化
               </div>
             </div>
-            <button
-              type="button"
-              onClick={onOpenGrowthTab}
-              className="rounded-md border border-zinc-700 bg-zinc-800/90 px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:bg-zinc-700 whitespace-nowrap shrink-0"
-            >
-              改名 / 换花色
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => onFeedTokens(20_000_000)}
+                className="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 font-mono text-[11px] font-medium text-emerald-200 transition hover:bg-emerald-500/25 whitespace-nowrap"
+              >
+                +20M
+              </button>
+              <button
+                type="button"
+                onClick={onOpenGrowthTab}
+                className="rounded-md border border-zinc-700 bg-zinc-800/90 px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:bg-zinc-700 whitespace-nowrap"
+              >
+                投喂 / 换装
+              </button>
+            </div>
           </div>
         </div>
 
@@ -419,16 +431,18 @@ export const AgentSignalInspector: React.FC<AgentSignalInspectorProps> = ({
               onClick={() => {
                 onSetDemoMode('auto');
                 onToggleWorkBuddy(true);
-                onAppendJsonl('{"type":"message","role":"assistant","content":"All tests passed!"}');
+                onAppendJsonl(
+                  `{"id":"evt-${Date.now()}","type":"message","role":"assistant","content":"All tests passed!","usage":{"input_tokens":420000,"output_tokens":14500,"cache_read_input_tokens":4600000}}`
+                );
               }}
               className="rounded-md border border-zinc-700/80 bg-zinc-800/70 px-2 py-1 text-[11px] text-zinc-200 hover:bg-zinc-700"
             >
-              + assistant message
+              + assistant (+5M usage)
             </button>
           </div>
 
-          <span className="text-[11px] text-zinc-500">
-            解析行数: {parsedTail.validJsonLines} / {parsedTail.totalLines}
+          <span className="font-mono text-[11px] text-zinc-500 tabular-nums">
+            行数 {parsedTail.validJsonLines}/{parsedTail.totalLines} · 日志 Token {formatTokenCount(parsedTail.tokensInLog)}
           </span>
         </div>
       </div>

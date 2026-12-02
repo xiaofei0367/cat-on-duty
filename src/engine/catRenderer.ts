@@ -3,7 +3,7 @@ import {
   BUSY_W,
   CatState,
   IDLE_W,
-  PET_DEFAULT_WEIGHT_KG,
+  PET_STAGE2_TOKENS,
   PetBodyMorph,
   SLEEP_W,
   STRETCH_DURATION_SEC,
@@ -29,10 +29,11 @@ import {
 } from './stretchSprites';
 import { computeBodyMorph } from './petGrowthEngine';
 import { drawOriginalStyledSprite } from './petBodyRenderer';
+import { drawSoftSweatDrop } from './bodyMorphWarp';
 
 export const DEFAULT_BODY_MORPH: PetBodyMorph = computeBodyMorph(
-  PET_DEFAULT_WEIGHT_KG,
-  true,
+  PET_STAGE2_TOKENS,
+  false,
   'classic'
 );
 
@@ -98,22 +99,23 @@ export function loadSpriteBank(): Promise<SpriteBank> {
   return cachedBankPromise;
 }
 
-export function widthForState(state: CatState, _morph?: PetBodyMorph): number {
+export function widthForState(state: CatState, morph?: PetBodyMorph): number {
+  const extra = morph?.extraWidthPt ?? 0;
   switch (state) {
     case 'busy':
-      return BUSY_W;
+      return BUSY_W + extra;
     case 'stretchToSit':
     case 'stretchToSleep':
-      return STRETCH_W;
+      return STRETCH_W + extra;
     case 'idle':
-      return IDLE_W;
+      return IDLE_W + extra;
     case 'sleep':
-      return SLEEP_W;
+      return SLEEP_W + extra;
   }
 }
 
 function isPlainClassicMorph(morph?: PetBodyMorph): boolean {
-  return !morph || morph.breed === 'classic';
+  return !morph || (morph.breed === 'classic' && Math.abs(morph.chubFactor) < 0.005);
 }
 
 function foregroundColor(dark: boolean, alpha = 1.0): string {
@@ -441,7 +443,7 @@ function drawSoftGreenLaser(
  * Draws the caught toy resting peacefully beside the cat,
  * replacing the old colored status dots for a unified narrative.
  */
-function drawRestingToy(
+export function drawRestingToy(
   bank: SpriteBank,
   toy: ToyType,
   x: number,
@@ -517,11 +519,24 @@ export function renderChaseFrame(
     ctx.restore();
   }
 
-  // 100% original lively bouncy chase motion
-  const sway = Math.sin(time * 2.2) * 1.1;
+  // Stage-aware chase motion:
+  //   - Lv.1 (chub < 0): nimble peppier bounce
+  //   - Lv.2 (chub === 0): 100% original lively gallop
+  //   - Lv.3 (chub > 0): grounded heavy waddle with gentle sway tilt & soft sweat drop
+  const chub = morph?.chubFactor ?? 0;
+  const extraW = morph?.extraWidthPt ?? 0;
+  const sway = Math.sin(time * 2.2) * (chub > 0 ? 0.75 : 1.1);
   const chaseCatX = 5.0 + sway;
   const activeFrameIdx = bank.run.length > 0 ? frame % bank.run.length : 0;
-  const chaseCatBob = Math.abs(Math.sin((frame * Math.PI) / 3.0)) * 0.75;
+  const baseBob = Math.abs(Math.sin((frame * Math.PI) / 3.0)) * 0.75;
+  const chaseCatBob =
+    chub < 0
+      ? baseBob * (1 + 0.48 * -chub)
+      : chub > 0
+        ? baseBob * (1 - 0.52 * chub)
+        : baseBob;
+  const waddleTilt =
+    chub > 0 && s < 0.85 ? Math.sin(time * 7.2) * 0.042 * chub * (1 - s) : 0;
 
   const catImg = bank.run.length > 0 ? bank.run[activeFrameIdx] : null;
   const run0Img = bank.run.length > 0 ? bank.run[0] : null;
@@ -535,6 +550,20 @@ export function renderChaseFrame(
   ) => {
     if (plain || !morph) {
       drawTemplateSprite(img, x, y, 24.0, 18.0, fg, 0, ctx, scale, opacity);
+    } else if (Math.abs(waddleTilt) > 0.001) {
+      // Gentle grounded waddle rock around the cat's center-bottom paws
+      const pivotX = x + 12.0;
+      const pivotY = BAR_H - y - 2.0;
+      ctx.save();
+      ctx.translate(pivotX, pivotY);
+      ctx.rotate(waddleTilt);
+      ctx.translate(-pivotX, -pivotY);
+      drawOriginalStyledSprite(img, x, y, 24.0, 18.0, dark, opacity, ctx, scale, morph, {
+        pose: 'run',
+        runFrame: idx,
+        animTime: time,
+      });
+      ctx.restore();
     } else {
       drawOriginalStyledSprite(img, x, y, 24.0, 18.0, dark, opacity, ctx, scale, morph, {
         pose: 'run',
@@ -561,10 +590,31 @@ export function renderChaseFrame(
     }
   }
 
+  // Optional soft @2x sweat drop behind Lv.3's ear while earnestly waddling after the toy
+  if (morph?.showSweatDrop && s < 0.45) {
+    drawSoftSweatDrop(ctx, chaseCatX + 14.2, 13.6 + chaseCatBob, dark, time);
+  }
+
   // Toy (100% original playful bounce & roll + 5 distinctive new toy trajectories)
   const gap = 5.0 + 4.0 * (0.5 + 0.5 * Math.sin(time * 1.3));
-  const chaseToyX = chaseCatX + 24.0 + gap - 2.0;
+  const chaseToyX = chaseCatX + 24.0 + gap - 2.0 + extraW * 0.65;
+  drawChasingToy(bank, toy, chaseToyX, canvasW, fg, dark, time, s, ctx, scale);
 
+  ctx.restore();
+}
+
+export function drawChasingToy(
+  bank: SpriteBank,
+  toy: ToyType,
+  chaseToyX: number,
+  canvasW: number,
+  fg: string,
+  dark: boolean,
+  time: number,
+  s: number,
+  ctx: CanvasRenderingContext2D,
+  scale: number
+) {
   if (toy === 'yarn') {
     const chaseToyY = 2.0 + Math.abs(Math.sin(time * 3.8)) * 1.5;
     const chaseRot = -time * 4.5;
@@ -626,8 +676,6 @@ export function renderChaseFrame(
       velX * (1 - s)
     );
   }
-
-  ctx.restore();
 }
 
 export function renderSittingFrame(
@@ -660,7 +708,19 @@ export function renderSittingFrame(
     });
   }
 
-  drawRestingToy(bank, toy, SIT_TOY_X, REST_TOY_CGY, fg, dark, SIT_TOY_ROT, idleTime, ctx, scale);
+  const toyOffset = (morph?.extraWidthPt ?? 0) * 0.75;
+  drawRestingToy(
+    bank,
+    toy,
+    SIT_TOY_X + toyOffset,
+    REST_TOY_CGY,
+    fg,
+    dark,
+    SIT_TOY_ROT,
+    idleTime,
+    ctx,
+    scale
+  );
   ctx.restore();
 }
 
@@ -726,7 +786,19 @@ export function renderStretchingFrame(
   }
 
   const toyPose = stretchToyPlacement(progress, mode);
-  drawRestingToy(bank, toy, toyPose.x, toyPose.cgY, fg, dark, toyPose.rot, stretchTime, ctx, scale);
+  const toyOffset = (morph?.extraWidthPt ?? 0) * 0.75;
+  drawRestingToy(
+    bank,
+    toy,
+    toyPose.x + toyOffset,
+    toyPose.cgY,
+    fg,
+    dark,
+    toyPose.rot,
+    stretchTime,
+    ctx,
+    scale
+  );
   ctx.restore();
 }
 
@@ -758,11 +830,12 @@ export function renderSleepingFrame(
   }
 
   // Minimal floating 'z'
+  const extraW = morph?.extraWidthPt ?? 0;
   const zIntro = smoothstep(time / 0.55);
   const zLift = Math.sin(time * 2.0) * 1.0;
   const zAlpha = zIntro * (0.72 + 0.26 * (0.5 + 0.5 * Math.sin(time * 2.0)));
-  const zx = 20.8;
-  const zy = 10.6 + zLift;
+  const zx = 20.8 + extraW * 0.45;
+  const zy = (extraW > 0 ? 11.4 : 10.6) + zLift;
 
   if (zAlpha > 0.01) {
     ctx.save();
@@ -779,7 +852,18 @@ export function renderSleepingFrame(
     ctx.restore();
   }
 
-  drawRestingToy(bank, toy, SLEEP_TOY_X, REST_TOY_CGY, fg, dark, SLEEP_TOY_ROT, time, ctx, scale);
+  drawRestingToy(
+    bank,
+    toy,
+    SLEEP_TOY_X + extraW * 0.85,
+    REST_TOY_CGY,
+    fg,
+    dark,
+    SLEEP_TOY_ROT,
+    time,
+    ctx,
+    scale
+  );
   ctx.restore();
 }
 

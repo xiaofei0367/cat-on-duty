@@ -7,7 +7,6 @@ import {
   DEFAULT_SLEEP_AFTER_SEC,
   MenuBarTheme,
   normalizeToy,
-  PET_DEFAULT_WEIGHT_KG,
   PetBreedId,
   PetProfileState,
   SleepAfterSec,
@@ -18,18 +17,20 @@ import {
   WinWidgetScale,
 } from '../types/catOnDuty';
 import { AnimationClock } from '../hooks/useCatStateMachine';
-import { widthForState } from '../engine/catRenderer';
+import { v6WidthForCatState } from '../engine/v6AtlasRenderer';
 import {
-  applyOfflineCatchUp,
-  createDefaultPetProfile,
+  addFeedTokens,
   derivePetStatus,
+  formatTokenCount,
   loadLocalPetProfile,
   normalizePetProfile,
+  resetTodayFeeding,
   sanitizeBreed,
   sanitizePetName,
   saveLocalPetProfile,
-  stageForWeight,
-  stepPetGrowth,
+  stageForTokens,
+  stepPetActivityTick,
+  syncHostTodayTokens,
 } from '../engine/petGrowthEngine';
 import { CatLampCanvas } from './CatLampCanvas';
 
@@ -39,6 +40,10 @@ export interface HostSignalPayload {
   tailType?: TailType;
   tokenDelta?: number;
   totalTokens?: number;
+  /** Authoritative sum of today's AI Agent tokens scanned by native host */
+  todayTotalTokens?: number;
+  /** Local natural-day YYYY-MM-DD reported by native host */
+  todayDate?: string;
 }
 
 export interface HostConfigPayload {
@@ -51,7 +56,7 @@ export interface HostConfigPayload {
 }
 
 export interface HostPetActionPayload {
-  action: 'setBreed' | 'setName' | 'setGrowthEnabled' | 'resetWeight';
+  action: 'setBreed' | 'setName' | 'setGrowthEnabled' | 'resetTodayTokens' | 'resetWeight';
   value?: unknown;
 }
 
@@ -146,7 +151,8 @@ function postToHost(payload: Record<string, unknown>) {
  * Headless transparent desktop widget view (`?widget=1`) hosted directly inside
  * Windows 11 WebView2 or macOS WKWebView (`?widget=1&menubar=1`).
  *
- * Hosts the authoritative WorkBuddy state machine + 4-breed renderer + 7 chasing toys.
+ * v5.3.0: Renders finalized @4x 3-stage × 3-breed atlases & @4x toys, syncing
+ * authoritative daily Token totals from the native host (20M / 100M thresholds + 00:00 reset).
  */
 export const DesktopWidgetView: React.FC = () => {
   const initial = useRef(parseInitialParams()).current;
@@ -206,13 +212,15 @@ export const DesktopWidgetView: React.FC = () => {
     (updater: (prev: PetProfileState) => PetProfileState, forceSync = false) => {
       setPetProfileState((prev) => {
         const next = updater(prev);
+        if (next === prev && !forceSync) return prev;
         petProfileRef.current = next;
-        const stageChanged = stageForWeight(prev.weightKg) !== stageForWeight(next.weightKg);
+        const stageChanged = stageForTokens(prev.todayTokens) !== stageForTokens(next.todayTokens);
+        const dayChanged = prev.todayDate !== next.todayDate;
         const metaChanged =
           prev.breed !== next.breed ||
           prev.petName !== next.petName ||
           prev.growthEnabled !== next.growthEnabled;
-        syncProfileToHost(next, forceSync || stageChanged || metaChanged);
+        syncProfileToHost(next, forceSync || stageChanged || dayChanged || metaChanged);
         return next;
       });
     },
@@ -279,8 +287,13 @@ export const DesktopWidgetView: React.FC = () => {
       const active = Boolean(signal.isActive || tailActive || tokenDelta > 0);
       isActiveRef.current = active;
 
-      if (tokenDelta > 0) {
-        commitPetProfile((prev) => stepPetGrowth(prev, 'busy', 0, tokenDelta, now));
+      // Authoritative daily total from native log scanner takes precedence (crash/restart + 00:00 reset)
+      if (typeof signal.todayTotalTokens === 'number' && Number.isFinite(signal.todayTotalTokens) && signal.todayTotalTokens >= 0) {
+        commitPetProfile((prev) =>
+          syncHostTodayTokens(prev, signal.todayTotalTokens!, signal.todayDate, now)
+        );
+      } else if (tokenDelta > 0) {
+        commitPetProfile((prev) => addFeedTokens(prev, tokenDelta, 0, 0, now));
       }
 
       if (workBuddyRunningRef.current && active) {
@@ -322,7 +335,7 @@ export const DesktopWidgetView: React.FC = () => {
 
   const setPetProfile = useCallback(
     (rawProfile: Partial<PetProfileState>) => {
-      const hydrated = applyOfflineCatchUp(normalizePetProfile(rawProfile));
+      const hydrated = normalizePetProfile(rawProfile);
       petProfileRef.current = hydrated;
       setPetProfileState(hydrated);
       syncProfileToHost(hydrated, true);
@@ -345,23 +358,8 @@ export const DesktopWidgetView: React.FC = () => {
           (prev) => ({ ...prev, growthEnabled: enabled, lastUpdatedAt: now }),
           true
         );
-      } else if (cmd.action === 'resetWeight') {
-        commitPetProfile(
-          (prev) => ({
-            ...createDefaultPetProfile(now),
-            petName: prev.petName,
-            breed: prev.breed,
-            growthEnabled: prev.growthEnabled,
-            totalTokensBurned: prev.totalTokensBurned,
-            todayTokensBurned: prev.todayTokensBurned,
-            todayDate: prev.todayDate,
-            totalActiveSec: prev.totalActiveSec,
-            totalIdleSec: prev.totalIdleSec,
-            unlockedStages: prev.unlockedStages,
-            weightKg: PET_DEFAULT_WEIGHT_KG,
-          }),
-          true
-        );
+      } else if (cmd.action === 'resetTodayTokens' || cmd.action === 'resetWeight') {
+        commitPetProfile((prev) => resetTodayFeeding(prev, now), true);
       }
     },
     [commitPetProfile]
@@ -455,11 +453,11 @@ export const DesktopWidgetView: React.FC = () => {
     return () => window.clearInterval(id);
   }, [enterStretch, finishStretch]);
 
-  // 1s authoritative pet growth loop ("working burns calories, slacking gains weight")
+  // 1s activity counter + automatic local 00:00 midnight rollover check
   useEffect(() => {
     const id = window.setInterval(() => {
       const now = Date.now();
-      commitPetProfile((prev) => stepPetGrowth(prev, stateRef.current, 1.0, 0, now));
+      commitPetProfile((prev) => stepPetActivityTick(prev, stateRef.current, 1.0, 0, now));
     }, 1000);
     return () => window.clearInterval(id);
   }, [commitPetProfile]);
@@ -538,7 +536,7 @@ export const DesktopWidgetView: React.FC = () => {
   const isMenuBar = initial.isMenuBar;
   const effectiveGlass = isMenuBar ? false : glassBackdrop;
   const zoom = isMenuBar ? 1 : scale * 1.15;
-  const logicalW = widthForState(catState, petDerived.morph);
+  const logicalW = v6WidthForCatState(catState, petDerived.stage);
   const padX = isMenuBar ? 2 : effectiveGlass ? 12 : 4;
   const padY = isMenuBar ? 0 : effectiveGlass ? 8 : 4;
   const totalW = Math.ceil(logicalW * zoom + padX * 2);
@@ -554,9 +552,11 @@ export const DesktopWidgetView: React.FC = () => {
   }, [catState, totalW, totalH]);
 
   const isDark = theme === 'dark';
+  const widgetTooltip = `${petProfile.petName} · ${petDerived.breedMeta.name} · Lv.${petDerived.stage} ${petDerived.stageMeta.title} · 今日投喂 ${formatTokenCount(petDerived.activeTodayTokens)}`;
 
   return (
     <div
+      title={isMenuBar ? undefined : widgetTooltip}
       onPointerDown={(e) => {
         if (!isMenuBar && e.button === 0) {
           postToHost({ type: 'dragStart' });

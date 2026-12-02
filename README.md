@@ -1,31 +1,35 @@
-# Cat on Duty v5.2.2
+# Cat on Duty v5.3.0
 
-> **WorkBuddy 桌面小猫状态灯 — 统一 Web/Canvas 渲染内核 + Windows 11 WebView2 桌面悬浮小挂件 / macOS 菜单栏常驻小猫，100% 保留原版经典神态与活泼奔跑，内置 4 款逐帧精修花色、5 款追逐玩具与丝滑伸懒腰动画。**
+> **WorkBuddy 桌面小猫状态灯 — 统一 Web/Canvas `@4x` 渲染内核 + Windows 11 WebView2 桌面悬浮挂件 / macOS 菜单栏常驻小猫。新增「每日 Token 喂食成长」系统（`<20M` 小奶猫 → `20~100M` 标准成年猫 → `≥100M` 糯米大猫球，每天 00:00 自动重置）、3 款 `@4x` 定稿花色与新版比例自适应追逐玩具。**
 
 ![States preview](docs/states_preview.png)
 
-> 📋 本次版本升级内容请查看 [`CHANGELOG.md`](./CHANGELOG.md)。
+> 📋 完整版本更新记录请查看 [`CHANGELOG.md`](./CHANGELOG.md)。
 
-## 1. v5.2.2 核心特性（WorkBuddy 监听 · 4 款花色 · 5 款追逐玩具）
+## 1. v5.3.0 核心特性（每日 Token 投喂变形 · 3 款 `@4x` 花色 · 5 款追逐玩具）
 
-- **唯一标准渲染与状态机内核**：采用 **React + TypeScript + HTML5 Canvas (`dist/`)**，Windows 11 桌面端采用轻量化 C# WebView2 外壳直接加载 `dist/index.html?widget=1`，macOS 采用 `NSStatusItem` + 透明 `WKWebView` 直接驻留顶部菜单栏。
-- **专注成熟稳定的 WorkBuddy 监听**：
-  - 自动检测本机 `WorkBuddy` 主进程（排除辅助进程），非锁定只读尾部 64KB `~/.workbuddy/projects/*/*.jsonl` 会话日志，实时解析工具调用状态。
-- **4 款原版逐帧精修花色 & 自定义昵称**：
-  - 支持自定义小猫昵称（默认「小煤球」，最多 12 字）与 **4 款猫咪花色**：**经典剪影、奶牛猫、大橘、三花**；在 100% 保留原版手绘轮廓与活泼奔跑的前提下逐帧精准贴合花纹、眼色与深浅任务栏安全描边。
+- **每日 Token 投喂成长（「Token = 猫粮」）**：
+  - 将当日 AI 会话总 Token（含输入、输出与缓存）直接作为小猫的今日食量，越用越胖：
+    - `< 20M`：**Lv.1 小奶猫**（大头短腿、蹦跳追玩具）
+    - `20M ~ 100M`：**Lv.2 标准成年猫**（标准体型、疾驰追玩具）
+    - `≥ 100M`：**Lv.3 糯米大猫球**（圆滚滚大猫球、迈小短腿扭屁股追玩具）
+  - **每天凌晨 00:00 自然日自动重置**回 Lv.1 小奶猫，适配 24 小时不关机的 AI Agent 挂机场景；同时保留菜单栏/右键「每日成长变形」开关（关闭时锁定为 Lv.2 标准成年猫）。
+  - **重启自动恢复当日体型**：启动时自动全量扫描 `~/.workbuddy/projects/*/*.jsonl` 中当日修改的日志并按 `message.id` / `requestId` 去重累加当日总 Token，再以 O(delta) 字节偏移量增量轮询。
+- **3 款 `@4x` 定稿花色 & 自定义昵称**：
+  - 支持自定义小猫昵称（默认「小煤球」，最多 12 字）与 **3 款正式 `@4x` 花色**：**经典剪影、奶牛猫、三花**（大橘暂时下线，旧存档自动平滑兼容至经典剪影）。
   - 前端作为唯一权威档案引擎，Windows 端持久化至 `%APPDATA%\CatOnDuty\pet-profile.json`，macOS 端持久化至 `~/Library/Application Support/CatOnDuty/pet-profile.json`。
-- **5 款柔边追逐玩具自由切换**：
-  - 支持 **毛线球 (`yarn`)、小鱼干 (`fish`)、蝴蝶 (`butterfly`)、激光绿点 (`laser`)、纸飞机 (`paperplane`)**，统一 `@2x` 柔边手绘质感，每款拥有独立的奔跑追逐轨迹与停驻姿态，三端右键/菜单栏快捷菜单即时切换。
-- **丝滑伸懒腰动画**：
-  - 采用 C¹ 连续单调三次样条补间与逐像素对齐的原图蹲姿起止帧，全程实心变形、无损叠溶，彻底消除首尾跳帧与闪烁感。
+- **全新 `@4x` 追逐玩具与真实比例参照**：
+  - 支持 **毛线球 (`yarn`)、小鱼干 (`fish`)、蝴蝶 (`butterfly`)、激光绿点 (`laser`)、纸飞机 (`paperplane`)**，全新重绘 `@4x` 图集并按小猫体型反比缩放（小奶猫 `1.15×` / 成年猫 `0.95×` / 大猫球 `0.76×`），强化三种体型的视觉体量差。
+- **唯一标准渲染与状态机内核**：
+  - 采用 **React + TypeScript + HTML5 Canvas (`dist/`)**，Windows 11 桌面端采用轻量化 C# WebView2 外壳直接加载 `dist/index.html?widget=1`，macOS 采用 `NSStatusItem` + 透明 `WKWebView` 直接驻留顶部菜单栏。
 
 ## 2. 五态丝滑流转规则（严禁本地外壳修改）
 
-1. `busy` (`56×18pt`)：检测到 WorkBuddy 在线且有活跃任务 → 小猫奔跑追逐玩具（5 款玩具任选）；结束前平稳减速停步，直接衔接伸懒腰。
-2. `stretchToSit` (`38×18pt`, `3.0s`)：任务刚完成 → 从奔跑停步姿势直接伏低弓背伸懒腰，再收回前爪坐起守着玩具。
-3. `idle` (`38×18pt`)：蹲坐待命 → 玩具停在身旁，每 `3.2s` 自然眨眼。
-4. `stretchToSleep` (`38×18pt`, `3.0s`)：蹲坐久闲（默认 `180s`，可配 `15s/60s/180s/300s`）→ 原地朝左舒展弓背，顺势蜷身收爪融入趴睡。
-5. `sleep` (`38×18pt`)：长期无任务或 WorkBuddy 未运行 → 趴睡守着玩具飘出轻柔 `z`；新任务到来时立即唤醒回到 `busy`。
+1. `busy`：检测到 WorkBuddy 在线且有活跃任务 → 小猫按当前体型奔跑/蹦跳/扭屁股追逐玩具；结束前平稳减速停步，直接衔接伸懒腰。
+2. `stretchToSit` (`3.0s`)：任务刚完成 → 伏低弓背伸懒腰，再收回前爪坐起守着玩具。
+3. `idle`：蹲坐待命 → 玩具停在身旁，每 `3.2s` 自然眨眼。
+4. `stretchToSleep` (`3.0s`)：蹲坐久闲（默认 `180s`，可配 `15s/60s/180s/300s`）→ 原地舒展伸懒腰，顺势蜷身收爪融入趴睡。
+5. `sleep`：长期无任务或 WorkBuddy 未运行 → 趴睡守着玩具飘出轻柔 `z`；新任务到来时立即唤醒回到 `busy`。
 
 ## 3. Windows 11 WebView2 外壳接入协议 (`?widget=1`)
 
@@ -45,27 +49,33 @@ https://catonduty.local/index.html?widget=1&scale=1.5&theme=dark&toy=yarn&glass=
 ### 宿主 → 页面（`CoreWebView2.PostWebMessageAsJson` 或 `window.__CAT_ON_DUTY__`）
 
 ```json
-// 1. 实时推送本机 WorkBuddy 活动状态（建议每 250ms~500ms 推送）
+// 1. 实时推送本机 WorkBuddy 活动状态与当日去重总 Token（建议每 350ms~400ms 推送）
 {
   "type": "signal",
   "payload": {
     "workBuddyRunning": true,
     "isActive": true,
-    "tailType": "toolRunning"
+    "tailType": "toolRunning",
+    "tokenDelta": 42000,
+    "totalTokens": 24500000,
+    "todayTotalTokens": 24500000,
+    "todayDate": "2026-12-01"
   }
 }
 
-// 2. 首次 ready 时下发本地持久化的花色与昵称档案（仅推一次）
+// 2. 首次 ready 时下发本地持久化的花色与档案（仅推一次）
 {
   "type": "petProfile",
   "payload": {
     "petName": "小煤球",
-    "breed": "tuxedo"
+    "breed": "calico",
+    "growthEnabled": true
   }
 }
 
-// 3. 原生菜单快捷切换品种花色
-{ "type": "petAction", "action": "setBreed", "value": "orange" }
+// 3. 原生菜单快捷切换品种花色 / 每日成长开关
+{ "type": "petAction", "action": "setBreed", "value": "calico" }
+{ "type": "petAction", "action": "setGrowthEnabled", "value": true }
 
 // 4. 更新托盘/右键菜单配置（深浅主题、5 款玩具、倍率、毛玻璃底、久闲入睡时长）
 {
@@ -85,18 +95,18 @@ https://catonduty.local/index.html?widget=1&scale=1.5&theme=dark&toy=yarn&glass=
 
 ### 页面 → 宿主（`window.chrome.webview.postMessage` / `window.webkit.messageHandlers.catOnDuty`）
 
-- `{ "type": "ready", "version": "5.2.2" }`：前端挂载完成（仅首次挂载发送一次），可立即下发 `petProfile` 与初始信号。
+- `{ "type": "ready", "version": "5.3.0" }`：前端挂载完成（仅首次挂载发送一次），可立即下发 `petProfile` 与初始信号。
 - `{ "type": "state", "state": "busy", "width": 121, "height": 48 }`：状态与建议窗口尺寸变化。
-- `{ "type": "petProfileSync", "payload": PetProfileState }`：节流同步最新花色与昵称配置，供原生外壳原子落盘。
-- `{ "type": "dragStart" }`：左键按下挂件，宿主可直接调用 Win32 `ReleaseCapture` + `WM_NCLBUTTONDOWN(HTCAPTION)` 实现拖窗与边缘吸附。
+- `{ "type": "petProfileSync", "payload": PetProfileState }`：节流同步最新花色、昵称与当日投喂档案，供原生外壳原子落盘。
+- `{ "type": "dragStart" }`：左键按下挂件，宿主调用 Win32 `ReleaseCapture` + `WM_NCLBUTTONDOWN(HTCAPTION)` 实现拖窗与边缘吸附。
 - `{ "type": "contextMenu", "clientX": 42, "clientY": 18 }`：右键点击挂件，宿主弹出 Win11 原生右键菜单。
 
 ## 4. macOS 菜单栏原生外壳 (`macos/CatOnDuty.Mac/`)
 
-macOS 版与 Windows 端共享同一份 `dist/` 渲染内核，小猫直接住在顶部菜单栏（`NSStatusItem` + 透明 `WKWebView`，无 Dock 图标 `LSUIElement = true`），自动适配菜单栏深浅外观与动态宽度，并在菜单栏下拉菜单提供**品种花色**与**5 款追逐玩具**快捷切换。
+macOS 版与 Windows 端共享同一份 `dist/` 渲染内核，小猫直接住在顶部菜单栏（`NSStatusItem` + 透明 `WKWebView`，无 Dock 图标 `LSUIElement = true`），自动适配菜单栏深浅外观与动态宽度，并在菜单栏下拉菜单实时展示当前体型、今日投喂 Token，提供**品种花色**、**每日成长变形开关**与**5 款追逐玩具**快捷切换。
 
 ```bash
-bash macos/build_mac.sh
+bash macos/build_mac.sh --build-web
 open "macos/build/Cat on Duty.app"
 ```
 
@@ -109,4 +119,4 @@ npm install
 npm run dev
 ```
 
-打开 `http://localhost:3000` 查看完整模拟器、花色精修台与素材预览；打开 `http://localhost:3000/?widget=1` 可直接预览纯透明桌面挂件模式。
+打开 `http://localhost:3000` 查看完整模拟器、今日投喂成长控制台、三形态打样台与宣传素材工坊；打开 `http://localhost:3000/?widget=1` 可直接预览纯透明桌面挂件模式。

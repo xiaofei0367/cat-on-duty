@@ -1,4 +1,4 @@
-export const APP_VERSION = '5.2.2';
+export const APP_VERSION = '5.3.0';
 
 export type ToyType =
   | 'yarn'
@@ -44,8 +44,7 @@ export type WinWidgetScale = 1 | 1.5 | 2;
 export type SleepAfterSec = 15 | 60 | 180 | 300;
 
 export type PetStage = 1 | 2 | 3;
-export type PetBreedId = 'classic' | 'ragdoll' | 'tuxedo' | 'orange' | 'calico' | 'siamese';
-export type PetWeightTrend = 'slimming' | 'gaining' | 'steady';
+export type PetBreedId = 'classic' | 'tuxedo' | 'calico';
 
 export interface PetBreedMeta {
   id: PetBreedId;
@@ -59,38 +58,36 @@ export interface PetBreedMeta {
 export interface PetStageMeta {
   stage: PetStage;
   title: string;
-  minKg: number;
-  maxKg: number;
-  sampleKg: number;
+  minTokens: number;
+  maxTokens: number | null;
+  sampleTokens: number;
+  rangeLabel: string;
   summary: string;
   quirk: string;
 }
 
 export interface PetProfileState {
-  schemaVersion: 1;
+  schemaVersion: 2;
   petName: string;
   breed: PetBreedId;
-  weightKg: number;
   growthEnabled: boolean;
-  totalTokensBurned: number;
-  todayTokensBurned: number;
+  todayTokens: number;
+  totalTokensAllTime: number;
   todayDate: string;
   totalActiveSec: number;
   totalIdleSec: number;
-  minWeightKg: number;
-  maxWeightKg: number;
   unlockedStages: PetStage[];
   lastUpdatedAt: number;
 }
 
 export interface PetBodyMorph {
-  /** Normalized body curve: -1..0 (Lv.1 小奶猫), 0 (Lv.2 标准形态), 0..1 (Lv.3 糯米大猫球) */
+  /** Normalized body curve: -1 (Lv.1 小奶猫), 0 (Lv.2 标准成年猫), 1 (Lv.3 糯米大猫球) */
   chubFactor: number;
   stage: PetStage;
   breed: PetBreedId;
-  /** Running animation cadence multiplier (Lv.1 brisk 1.12x, Lv.2 1.0x, Lv.3 0.85x) */
+  /** Running animation cadence multiplier (Lv.1 1.18x, Lv.2 1.0x, Lv.3 0.62x) */
   runSpeedScale: number;
-  /** Comical effort sweat drop when Lv.3 糯米大猫球 runs to burn calories */
+  /** Sweat drop disabled in finalized v5.3.0 art */
   showSweatDrop: boolean;
   /** Gentle tummy/back breathing pulse amplitude */
   breathAmplitude: number;
@@ -102,12 +99,13 @@ export interface PetDerivedStatus {
   stage: PetStage;
   stageMeta: PetStageMeta;
   breedMeta: PetBreedMeta;
-  trend: PetWeightTrend;
   morph: PetBodyMorph;
   moodLine: string;
-  nextSlimKg: number | null;
-  nextGainKg: number | null;
-  progressInRange: number;
+  activeTodayTokens: number;
+  nextStageTokens: number | null;
+  tokensToNextStage: number | null;
+  progressToNext: number;
+  overallProgress: number;
 }
 
 export interface WinWidgetConfig {
@@ -128,9 +126,10 @@ export const DEFAULT_CALM_AFTER_SEC = 4.0;
 export const STRETCH_DURATION_SEC = 3.0;
 export const DEFAULT_SLEEP_AFTER_SEC: SleepAfterSec = 180;
 
-export const PET_MIN_WEIGHT_KG = 3.0;
-export const PET_DEFAULT_WEIGHT_KG = 4.2;
-export const PET_MAX_WEIGHT_KG = 9.0;
+/** Daily Token-as-Cat-Food evolution thresholds (local 00:00 natural-day reset) */
+export const PET_STAGE2_TOKENS = 20_000_000;
+export const PET_STAGE3_TOKENS = 100_000_000;
+export const PET_SLIDER_MAX_TOKENS = 140_000_000;
 export const PET_DEFAULT_NAME = '小煤球';
 
 export interface StretchSpriteExport {
@@ -148,6 +147,7 @@ export interface ParsedTailResult {
   matchedRecord: Record<string, unknown> | null;
   totalLines: number;
   validJsonLines: number;
+  tokensInLog: number;
 }
 
 export interface VerificationSample {

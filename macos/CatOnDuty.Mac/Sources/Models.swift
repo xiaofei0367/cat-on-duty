@@ -58,8 +58,10 @@ struct HostSignalPayload: Codable, Equatable {
     let workBuddyRunning: Bool
     let isActive: Bool
     let tailType: TailType
-    let tokenDelta: Int
-    let totalTokens: Int
+    let tokenDelta: Int64
+    let totalTokens: Int64
+    let todayTotalTokens: Int64
+    let todayDate: String
 }
 
 struct HostConfigPayload: Codable, Equatable {

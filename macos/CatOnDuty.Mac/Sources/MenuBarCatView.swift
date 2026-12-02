@@ -107,7 +107,7 @@ final class MenuBarCatController: NSObject, WKScriptMessageHandler, WKNavigation
         if let button = statusItem.button {
             button.title = ""
             button.image = NSImage(size: NSSize(width: Self.defaultIdleWidth, height: Self.menuBarHeight))
-            button.toolTip = "Cat on Duty v5.2"
+            button.toolTip = "Cat on Duty v5.3.0"
             button.addSubview(webView)
 
             let minHeightConstraint = webView.heightAnchor.constraint(greaterThanOrEqualToConstant: Self.menuBarHeight)
@@ -236,7 +236,7 @@ final class MenuBarCatController: NSObject, WKScriptMessageHandler, WKNavigation
 
         switch type {
         case "ready":
-            let version = (dict["version"] as? String) ?? "5.2"
+            let version = (dict["version"] as? String) ?? "5.3.0"
             isPageReady = true
             flushPendingMessages()
             delegate?.menuBarCatDidBecomeReady(self, version: version)

@@ -3,20 +3,20 @@ import {
   BAR_H,
   CatState,
   PetBodyMorph,
+  PetBreedId,
+  PetStage,
   STRETCH_DURATION_SEC,
-  STRETCH_W,
   StretchMode,
   ToyType,
 } from '../types/catOnDuty';
 import {
-  loadSpriteBank,
-  renderChaseFrame,
-  renderSittingFrame,
-  renderSleepingFrame,
-  renderStretchingFrame,
-  SpriteBank,
-  widthForState,
-} from '../engine/catRenderer';
+  loadV6AtlasBank,
+  renderV6AtlasFrame,
+  V6AtlasBank,
+  v6CanvasWidth,
+  v6RunSpeedScale,
+  v6WidthForCatState,
+} from '../engine/v6AtlasRenderer';
 import { AnimationClock } from '../hooks/useCatStateMachine';
 
 interface CatLampCanvasProps {
@@ -35,7 +35,6 @@ interface CatLampCanvasProps {
 
 export const CatLampCanvas: React.FC<CatLampCanvasProps> = ({
   state,
-  stretchMode,
   toy,
   dark,
   zoom = 1,
@@ -63,10 +62,12 @@ export const CatLampCanvas: React.FC<CatLampCanvasProps> = ({
     sleepTime: 0,
   });
 
+  const stage: PetStage = morph?.stage ?? 2;
   const logicalW = loopStretchMode
-    ? STRETCH_W + (morph?.extraWidthPt ?? 0)
-    : widthForState(state, morph);
-  const backingScale = Math.max(2, zoom * 2);
+    ? v6CanvasWidth('stretch', stage)
+    : v6WidthForCatState(state, stage);
+  // Crisp @4x backing store even at 1:1 widget scale
+  const backingScale = Math.max(4, Math.ceil(zoom * 2));
 
   useEffect(() => {
     stretchFinishedRef.current = false;
@@ -78,12 +79,12 @@ export const CatLampCanvas: React.FC<CatLampCanvasProps> = ({
   useEffect(() => {
     let rafId = 0;
     let cancelled = false;
-    let bank: SpriteBank | null = null;
+    let bank: V6AtlasBank | null = null;
     let lastTs = performance.now();
     let accumulator = 0;
     const stepMs = 1000 / 60;
 
-    loadSpriteBank().then((loaded) => {
+    loadV6AtlasBank().then((loaded) => {
       if (!cancelled) bank = loaded;
     });
 
@@ -95,7 +96,9 @@ export const CatLampCanvas: React.FC<CatLampCanvasProps> = ({
 
       const clock = sharedClockRef ? sharedClockRef.current : localClockRef.current;
       const currentMorph = morphRef.current;
-      const cadenceScale = currentMorph?.runSpeedScale ?? 1.0;
+      const currentStage: PetStage = currentMorph?.stage ?? 2;
+      const currentBreed: PetBreedId = currentMorph?.breed ?? 'classic';
+      const cadenceScale = v6RunSpeedScale(currentStage);
 
       // Fixed 60fps step simulation
       while (accumulator >= stepMs) {
@@ -111,7 +114,6 @@ export const CatLampCanvas: React.FC<CatLampCanvasProps> = ({
                 cc !== null && cc <= settleWindow
                   ? Math.max(0, Math.min(1, (settleWindow - cc) / settleWindow))
                   : 0;
-              // Smoothly ramp settle at 60fps (never steps at 250ms poll rate)
               busySettleRef.current += (targetSettle - busySettleRef.current) * 0.16;
               if (targetSettle === 0 && busySettleRef.current < 0.004) {
                 busySettleRef.current = 0;
@@ -148,76 +150,66 @@ export const CatLampCanvas: React.FC<CatLampCanvasProps> = ({
         const ctx = canvas.getContext('2d');
         if (ctx) {
           if (loopStretchMode) {
-            renderStretchingFrame(
-              ctx,
-              bank,
-              backingScale,
-              dark,
+            renderV6AtlasFrame(ctx, bank, backingScale, {
+              stage: currentStage,
+              pose: 'stretch',
+              breed: currentBreed,
               toy,
-              clock.stretchTime,
-              loopStretchMode,
-              1.0,
-              currentMorph
-            );
+              dark,
+              time: clock.stretchTime,
+              runFrame: 0,
+              stretchProgress: clock.stretchTime / STRETCH_DURATION_SEC,
+            });
           } else {
             switch (state) {
               case 'busy':
-                renderChaseFrame(
-                  ctx,
-                  bank,
-                  backingScale,
-                  dark,
+                renderV6AtlasFrame(ctx, bank, backingScale, {
+                  stage: currentStage,
+                  pose: 'busy',
+                  breed: currentBreed,
                   toy,
-                  clock.chaseTime,
-                  clock.chaseFrame,
-                  busySettleRef.current,
-                  currentMorph
-                );
+                  dark,
+                  time: clock.chaseTime,
+                  runFrame: clock.chaseFrame,
+                  settle: busySettleRef.current,
+                });
                 break;
               case 'stretchToSit':
               case 'stretchToSleep': {
-                const mode: StretchMode =
-                  stretchMode ?? (state === 'stretchToSleep' ? 'sleep' : 'fromRun');
                 const clampedT = Math.min(clock.stretchTime, STRETCH_DURATION_SEC);
-                renderStretchingFrame(
-                  ctx,
-                  bank,
-                  backingScale,
-                  dark,
+                renderV6AtlasFrame(ctx, bank, backingScale, {
+                  stage: currentStage,
+                  pose: 'stretch',
+                  breed: currentBreed,
                   toy,
-                  clampedT,
-                  mode,
-                  1.0,
-                  currentMorph
-                );
+                  dark,
+                  time: clampedT,
+                  runFrame: 0,
+                  stretchProgress: clampedT / STRETCH_DURATION_SEC,
+                });
                 break;
               }
-              case 'idle': {
-                const blinkPhase = clock.idleTime % 3.2;
-                const isBlinking = blinkPhase > 2.98;
-                renderSittingFrame(
-                  ctx,
-                  bank,
-                  backingScale,
-                  dark,
+              case 'idle':
+                renderV6AtlasFrame(ctx, bank, backingScale, {
+                  stage: currentStage,
+                  pose: 'idle',
+                  breed: currentBreed,
                   toy,
-                  isBlinking,
-                  1.0,
-                  currentMorph,
-                  clock.idleTime
-                );
+                  dark,
+                  time: clock.idleTime,
+                  runFrame: 0,
+                });
                 break;
-              }
               case 'sleep':
-                renderSleepingFrame(
-                  ctx,
-                  bank,
-                  backingScale,
-                  dark,
+                renderV6AtlasFrame(ctx, bank, backingScale, {
+                  stage: currentStage,
+                  pose: 'sleep',
+                  breed: currentBreed,
                   toy,
-                  clock.sleepTime,
-                  currentMorph
-                );
+                  dark,
+                  time: clock.sleepTime,
+                  runFrame: 0,
+                });
                 break;
             }
           }
@@ -234,7 +226,6 @@ export const CatLampCanvas: React.FC<CatLampCanvasProps> = ({
     };
   }, [
     state,
-    stretchMode,
     toy,
     dark,
     backingScale,
@@ -252,7 +243,7 @@ export const CatLampCanvas: React.FC<CatLampCanvasProps> = ({
         width: `${logicalW * zoom}px`,
         height: `${BAR_H * zoom}px`,
       }}
-      className={`block select-none ${zoom >= 3 ? 'pixel-crisp' : ''} ${className}`}
+      className={`block select-none ${className}`}
     />
   );
 };

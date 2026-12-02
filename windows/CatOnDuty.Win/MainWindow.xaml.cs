@@ -38,9 +38,11 @@ public partial class MainWindow : Window
 
     // Context menu checkable items
     private MenuItem? _petStatusItem;
+    private MenuItem? _petTokenItem;
+    private MenuItem? _renamePetItem;
+    private MenuItem? _growthToggleItem;
     private MenuItem? _breedClassicItem;
     private MenuItem? _breedTuxedoItem;
-    private MenuItem? _breedOrangeItem;
     private MenuItem? _breedCalicoItem;
     private readonly Dictionary<string, MenuItem> _toyMenuItems = new();
     private MenuItem? _scale1Item;
@@ -375,6 +377,7 @@ public partial class MainWindow : Window
                         _latestProbe = probe;
                         var json = SignalMonitor.ToSignalMessageJson(probe);
                         PostJsonToFrontend(json);
+                        Dispatcher.InvokeAsync(UpdateTrayTooltip);
                     }
                     catch (Exception ex)
                     {
@@ -403,6 +406,7 @@ public partial class MainWindow : Window
                 _latestProbe = probe;
                 var json = SignalMonitor.ToSignalMessageJson(probe);
                 PostJsonToFrontend(json);
+                Dispatcher.InvokeAsync(UpdateTrayTooltip);
             }
             catch (Exception ex)
             {
@@ -624,24 +628,36 @@ public partial class MainWindow : Window
         var menu = new ContextMenu();
 
         // 状态抬头（只读）
-        _petStatusItem = new MenuItem { Header = "Cat on Duty v5.2.2 · 加载中…", IsEnabled = false };
+        _petStatusItem = new MenuItem { Header = "Cat on Duty v5.3.0 · 加载中…", IsEnabled = false };
         menu.Items.Add(_petStatusItem);
 
-        // 品种花色（4 款精修花色）
+        _petTokenItem = new MenuItem { Header = _petStore.Summary.FormatTokenLine(), IsEnabled = false };
+        menu.Items.Add(_petTokenItem);
+
+        menu.Items.Add(new Separator());
+
+        // 品种花色（v5.3.0 3 款正式品种）
         var breedMenu = new MenuItem { Header = "品种花色" };
         _breedClassicItem = new MenuItem { Header = "经典剪影", IsCheckable = true };
         _breedClassicItem.Click += (_, _) => SendPetAction("setBreed", "classic");
         _breedTuxedoItem = new MenuItem { Header = "奶牛猫", IsCheckable = true };
         _breedTuxedoItem.Click += (_, _) => SendPetAction("setBreed", "tuxedo");
-        _breedOrangeItem = new MenuItem { Header = "大橘", IsCheckable = true };
-        _breedOrangeItem.Click += (_, _) => SendPetAction("setBreed", "orange");
         _breedCalicoItem = new MenuItem { Header = "三花", IsCheckable = true };
         _breedCalicoItem.Click += (_, _) => SendPetAction("setBreed", "calico");
         breedMenu.Items.Add(_breedClassicItem);
         breedMenu.Items.Add(_breedTuxedoItem);
-        breedMenu.Items.Add(_breedOrangeItem);
         breedMenu.Items.Add(_breedCalicoItem);
         menu.Items.Add(breedMenu);
+
+        // 给小猫取名
+        _renamePetItem = new MenuItem { Header = "给小猫取名…" };
+        _renamePetItem.Click += (_, _) => ShowRenamePetDialog();
+        menu.Items.Add(_renamePetItem);
+
+        // 每日成长变形开关
+        _growthToggleItem = new MenuItem { Header = "每日成长变形（Token 喂食）", IsCheckable = true };
+        _growthToggleItem.Click += (_, _) => SendPetAction("setGrowthEnabled", !_petStore.Summary.GrowthEnabled);
+        menu.Items.Add(_growthToggleItem);
 
         menu.Items.Add(new Separator());
 
@@ -733,9 +749,110 @@ public partial class MainWindow : Window
         SyncMenuChecks();
     }
 
+    private PetProfileSummary GetEffectivePetSummary()
+    {
+        var stored = _petStore.Summary;
+        var probe = _latestProbe;
+        var todayKey = SignalMonitor.FormatLocalDate(DateTime.Now);
+        if (probe != null && string.Equals(probe.TodayDate, todayKey, StringComparison.Ordinal))
+        {
+            return stored.WithTodayTokens(probe.TodayTotalTokens, todayKey);
+        }
+        return stored;
+    }
+
+    private void UpdateTrayTooltip()
+    {
+        var pet = GetEffectivePetSummary();
+        _trayIcon?.UpdateTooltip(
+            $"{pet.PetName} · Lv.{pet.Stage} {pet.StageTitle} · {PetProfileSummary.FormatTokens(pet.TodayTokens)}");
+    }
+
+    private void ShowRenamePetDialog()
+    {
+        try
+        {
+            var currentName = _petStore.Summary.PetName;
+            var dialog = new Window
+            {
+                Title = "给小猫取名",
+                Width = 340,
+                SizeToContent = SizeToContent.Height,
+                ResizeMode = ResizeMode.NoResize,
+                WindowStyle = WindowStyle.ToolWindow,
+                WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                Topmost = true,
+                ShowInTaskbar = false
+            };
+
+            var root = new StackPanel { Margin = new Thickness(16) };
+            root.Children.Add(new TextBlock
+            {
+                Text = "给你的桌面小猫取个专属昵称（最多 12 字，留空恢复「小煤球」）：",
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 10)
+            });
+
+            var input = new TextBox
+            {
+                Text = currentName,
+                MaxLength = 12,
+                Padding = new Thickness(6, 4, 6, 4),
+                Margin = new Thickness(0, 0, 0, 14)
+            };
+            root.Children.Add(input);
+
+            var buttonRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right
+            };
+            var cancelBtn = new Button
+            {
+                Content = "取消",
+                Width = 72,
+                Padding = new Thickness(8, 4, 8, 4),
+                Margin = new Thickness(0, 0, 8, 0),
+                IsCancel = true
+            };
+            var okBtn = new Button
+            {
+                Content = "保存",
+                Width = 72,
+                Padding = new Thickness(8, 4, 8, 4),
+                IsDefault = true
+            };
+            okBtn.Click += (_, _) => dialog.DialogResult = true;
+
+            buttonRow.Children.Add(cancelBtn);
+            buttonRow.Children.Add(okBtn);
+            root.Children.Add(buttonRow);
+
+            dialog.Content = root;
+            dialog.Loaded += (_, _) =>
+            {
+                input.Focus();
+                input.SelectAll();
+            };
+
+            if (dialog.ShowDialog() == true)
+            {
+                var trimmed = (input.Text ?? string.Empty).Trim();
+                var finalName = string.IsNullOrEmpty(trimmed)
+                    ? "小煤球"
+                    : (trimmed.Length > 12 ? trimmed[..12] : trimmed);
+                SendPetAction("setName", finalName);
+            }
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.LogException("ShowRenamePetDialog", ex);
+        }
+    }
+
     private void SyncMenuChecks()
     {
-        var pet = _petStore.Summary;
+        var pet = GetEffectivePetSummary();
         if (_petStatusItem != null)
         {
             var probe = _latestProbe;
@@ -749,9 +866,18 @@ public partial class MainWindow : Window
             _petStatusItem.Header = $"{pet.FormatMenuHeader()}{wbSuffix}";
         }
 
+        if (_petTokenItem != null)
+        {
+            _petTokenItem.Header = pet.FormatTokenLine();
+        }
+
+        if (_growthToggleItem != null)
+        {
+            _growthToggleItem.IsChecked = pet.GrowthEnabled;
+        }
+
         if (_breedClassicItem != null) _breedClassicItem.IsChecked = pet.Breed == "classic";
         if (_breedTuxedoItem != null) _breedTuxedoItem.IsChecked = pet.Breed == "tuxedo";
-        if (_breedOrangeItem != null) _breedOrangeItem.IsChecked = pet.Breed == "orange";
         if (_breedCalicoItem != null) _breedCalicoItem.IsChecked = pet.Breed == "calico";
 
         foreach (var kv in _toyMenuItems)
@@ -776,6 +902,7 @@ public partial class MainWindow : Window
         bool autoStart = AutoStartManager.IsEnabled();
         if (_autoStartItem != null) _autoStartItem.IsChecked = autoStart;
         _trayIcon?.SyncAutoStartChecked(autoStart);
+        UpdateTrayTooltip();
     }
 
     private void SendPetAction(string action, object? value = null)

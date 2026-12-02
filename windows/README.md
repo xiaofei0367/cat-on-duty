@@ -1,22 +1,18 @@
-# Windows 11 桌面挂件外壳（CatOnDuty.Win）
+# Windows 11 桌面挂件外壳（CatOnDuty.Win · v5.3.0）
 
-> 极简 C# / WPF + WebView2 外壳：**不实现任何动画与状态机**，只负责载入仓库根的 `dist/`、抓本机 AI Agent 活动信号喂给前端、并把前端的拖动/右键请求翻译成原生窗口操作。
+> 极简 C# / WPF + WebView2 外壳：**不实现任何动画与状态机**，只负责载入仓库根的 `dist/`、扫本机 WorkBuddy 当日日志与活动信号喂给前端、并把前端的拖动/右键请求翻译成原生窗口操作。
 
 - 目标框架：`.NET 8`（`net8.0-windows`，WPF）
 - 前置：.NET 8 SDK（构建）+ .NET 8 Desktop Runtime + Microsoft Edge WebView2 Runtime（运行，Win11 一般自带）
 - NuGet：仅 `Microsoft.Web.WebView2`（托盘图标用 `System.Windows.Forms.NotifyIcon`，项目已开 `UseWindowsForms`）
-- 窗口尺寸、动画帧、五态衔接全部由前端 `dist/` 决定，**改外观请改前端，不要改这里**
+- 窗口尺寸、动画帧、三形态喂食成长与五态衔接全部由前端 `dist/` 决定，**改外观请改前端，不要改这里**
 
 ---
 
-## 0. 直接用（免编译）
+## 0. 直接用或源码构建
 
-不想装 .NET SDK？下预编译包：
-
-**→ [`windows/release/CatOnDuty-v5.2.2-win-x64.zip`](release/CatOnDuty-v5.2.2-win-x64.zip)**
-
-1. 解压到 `%LOCALAPPDATA%\CatOnDuty\`（**必须让 `dist/` 与 `CatOnDuty.exe` 在同一层**）
-2. 双击 `CatOnDuty.exe`
+- **体验最新 v5.3.0**（含每日 Token 喂食三形态变形与 `@4x` 图集）：请按下方第 1 节在 Windows 11 上运行 `npm run build` 与 `dotnet publish` 打包。
+- 历史免编译包归档：[`windows/release/CatOnDuty-v5.2.2-win-x64.zip`](release/CatOnDuty-v5.2.2-win-x64.zip)（解压到 `%LOCALAPPDATA%\CatOnDuty\`，需让 `dist/` 与 `CatOnDuty.exe` 同级）。
 
 要求：Windows 10 1809+ / Windows 11；系统需有 .NET 8 **Desktop** Runtime 与 WebView2 Runtime（Win11 自带，Win10 可能需另行安装）。
 
@@ -61,7 +57,7 @@ dotnet publish CatOnDuty.Win.csproj -c Release -r win-x64 --self-contained false
     ├── index.html
     ├── assets\
     ├── icons\             ← 官方应用图标（cat-on-duty.ico 等 5 个文件）
-    └── sprites\           ← 11 张 @2x 精灵图
+    └── sprites\           ← 含 sprites/v6/ 下 11 张 @4x 三形态与玩具图集
 ```
 
 双击 `CatOnDuty.exe` 即可。`dist` 必须与 exe 同级；程序会依次尝试：
@@ -111,21 +107,21 @@ SetVirtualHostNameToFolderMapping("catonduty.local", distPath, Allow)
 | 信号 | 取法 |
 |---|---|
 | 进程是否在跑 | `Process.GetProcessesByName("WorkBuddy")` 数量 > 0。实测本机同时有 11~13 个同名进程（多进程架构），**不要试图区分主进程/渲染进程**，也不要把 `workbuddy-cua` / `workbuddy-cu` 算进来 |
-| 会话活跃度 | 扫 `%USERPROFILE%\.workbuddy\projects\*\*.jsonl`，取全局 `LastWriteTime` 最新的一个文件，`FileShare.ReadWrite` 打开，**只读尾部 64 KB**，倒序找最后一条能解析的 JSON |
-| token 增量 | 同一文件里累加 `usage.total_tokens`（缺省退化为 `input_tokens + output_tokens`），与上一轮相减得 `tokenDelta` |
+| 当日总 Token（v5.3.0） | 启动及跨本地 00:00 时扫描 `%USERPROFILE%\.workbuddy\projects\*\*.jsonl` 中当日修改过的全部日志，按 `message.id`/`requestId` 去重累加当日总 Token（含输入、输出、缓存），随后按字节偏移量做 O(delta) 增量读取 |
+| 会话活跃度 | 取最近修改的前 6 个会话日志最新状态，结合增量 Token、工具调用尾状态与写入新鲜度实时判定 `isActive` 与 `tailType` |
 
-判定规则（与 macOS v5.0 一致，**fail-closed：默认当忙**）：
+判定规则（与 macOS v5.3.0 一致，**fail-closed：默认当忙**）：
 
 - `type ∈ {function_call, function_call_result, reasoning_text}` 或其它非 `message` → `busy`，且**不参与收尾判定**
 - `type=message` 且 `role=user` → 立即 `busy`
-- `type=message` 且 `role=assistant` → 进入冷静窗口（默认 4.0 s，限幅 1.5–8.0 s）；窗口内出现任何新记录立刻回 `busy`；窗口耗尽 → `flash` → `idle`
+- `type=message` 且 `role=assistant` → 进入冷静窗口（默认 4.0 s，限幅 1.5–8.0 s）；窗口内出现任何新记录立刻回 `busy`；窗口耗尽 → `stretchToSit` → `idle`
 
 > 关键教训：模型推理时会静默 30–80 秒不写文件。任何「最近 N 秒有写入才算忙」的写法都会在静默期误报完成，所以默认值必须是「忙」。
 
 发出的消息：
 
 ```json
-{"type":"signal","payload":{"workBuddyRunning":true,"isActive":true,"tailType":"toolRunning","tokenDelta":0,"effectiveCalmAfterSec":4.0}}
+{"type":"signal","payload":{"workBuddyRunning":true,"isActive":true,"tailType":"toolRunning","tokenDelta":42000,"totalTokens":24500000,"todayTotalTokens":24500000,"todayDate":"2026-12-01"}}
 ```
 
 `--selftest` 参数：不开窗口，只跑一轮探测，把 JSON 打到 stdout 后退出，用于无人值守验证链路。

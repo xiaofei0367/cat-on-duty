@@ -1,9 +1,8 @@
 import {
   CatState,
   PET_DEFAULT_NAME,
-  PET_DEFAULT_WEIGHT_KG,
-  PET_MAX_WEIGHT_KG,
-  PET_MIN_WEIGHT_KG,
+  PET_STAGE2_TOKENS,
+  PET_STAGE3_TOKENS,
   PetBodyMorph,
   PetBreedId,
   PetBreedMeta,
@@ -11,29 +10,15 @@ import {
   PetProfileState,
   PetStage,
   PetStageMeta,
-  PetWeightTrend,
 } from '../types/catOnDuty';
 
 export const STORAGE_PET_PROFILE_KEY = 'cat_on_duty_pet_profile_v6';
-
-/** Burn ~0.12 kg per 10,000 tokens consumed while agent is working */
-const KG_LOSS_PER_10K_TOKENS = 0.12;
-/** Additional gentle cardio burn while actively running even between token reports */
-const ACTIVE_CARDIO_KG_PER_HOUR = 0.06;
-/** Gentle weight gain while sitting idle watching the toy */
-const IDLE_GAIN_KG_PER_HOUR = 0.03;
-/** Faster weight gain while curled up napping */
-const SLEEP_GAIN_KG_PER_HOUR = 0.08;
-/** Offline catch-up rate when app was closed */
-const OFFLINE_GAIN_KG_PER_HOUR = 0.04;
-/** Cap single offline gap gain so returning after a vacation stays playful */
-const MAX_OFFLINE_GAIN_KG = 1.2;
 
 export const PET_BREEDS: readonly PetBreedMeta[] = [
   {
     id: 'classic',
     name: '经典剪影',
-    tagline: '100% 原版手绘单色剪影，用作配色打磨的基准对照',
+    tagline: '单色高反差剪影，明暗菜单栏自适应，纯正极简味',
     swatchPrimary: '#F5F7FA',
     swatchSecondary: '#1C1C1F',
     swatchAccent: '#94A3B8',
@@ -41,23 +26,15 @@ export const PET_BREEDS: readonly PetBreedMeta[] = [
   {
     id: 'tuxedo',
     name: '奶牛猫',
-    tagline: '黑丝绒礼服 + 八字白开脸、白围兜、小白袜与暖金眼睛',
+    tagline: '黑丝绒礼服配八字白开脸、白围兜与暖金眼眸',
     swatchPrimary: '#1D202A',
     swatchSecondary: '#F8FAFC',
     swatchAccent: '#FCE074',
   },
   {
-    id: 'orange',
-    name: '大橘',
-    tagline: '暖阳橘金毛色 + 奶油白围兜白袜、淡焦糖虎斑与深棕眼睛',
-    swatchPrimary: '#E98A37',
-    swatchSecondary: '#FFF4E2',
-    swatchAccent: '#B04C12',
-  },
-  {
     id: 'calico',
     name: '三花',
-    tagline: '奶白底毛 + 橘金与墨黑不对称双耳花斑、樱花粉鼻与琥珀深眸',
+    tagline: '奶白底毛配橘金与墨黑双耳花斑、樱花粉鼻与琥珀深眸',
     swatchPrimary: '#FFFDF9',
     swatchSecondary: '#E58335',
     swatchAccent: '#252328',
@@ -68,29 +45,32 @@ export const PET_STAGES: readonly PetStageMeta[] = [
   {
     stage: 1,
     title: '小奶猫',
-    minKg: 3.0,
-    maxKg: 3.99,
-    sampleKg: 3.35,
-    summary: '高强度燃脂练出的轻盈小奶猫，追球时活力满满蹦蹦跳跳',
-    quirk: '步频 1.22× · 娇小身形 + 蹦蹦跳跳',
+    minTokens: 0,
+    maxTokens: PET_STAGE2_TOKENS,
+    sampleTokens: 6_500_000,
+    rangeLabel: '< 20M',
+    summary: '清晨 0:00 醒来的轻盈小奶猫，吃满 20M Token 长成标准成年猫',
+    quirk: '步频 1.18× · 蹦跳追逐 · 玩具 1.15×',
   },
   {
     stage: 2,
-    title: '标准形态',
-    minKg: 4.0,
-    maxKg: 5.79,
-    sampleKg: 4.5,
-    summary: '100% 还原经典原版的黄金比例与活泼奔跑节奏',
-    quirk: '原版黄金比例 · 活泼奔跑追球',
+    title: '标准成年猫',
+    minTokens: PET_STAGE2_TOKENS,
+    maxTokens: PET_STAGE3_TOKENS,
+    sampleTokens: 48_000_000,
+    rangeLabel: '20M – 100M',
+    summary: '吃饱干活进入黄金状态的成年猫，吃满 100M Token 变身糯米大猫球',
+    quirk: '步频 1.00× · 疾驰带速度线 · 玩具 0.95×',
   },
   {
     stage: 3,
     title: '糯米大猫球',
-    minKg: 5.8,
-    maxKg: 9.0,
-    sampleKg: 7.6,
-    summary: '摸鱼发福成软糯大团子，已经跑不动了只能迈着小短腿慢慢走',
-    quirk: '步频 0.42× · 慢吞吞走路 + 努力冒汗',
+    minTokens: PET_STAGE3_TOKENS,
+    maxTokens: null,
+    sampleTokens: 118_000_000,
+    rangeLabel: '≥ 100M',
+    summary: '今日狂炫过亿 Token 吃成的软糯大猫球，明天 0:00 重新变回小奶猫',
+    quirk: '步频 0.62× · 小短腿慢走 · 玩具 0.76×',
   },
 ] as const;
 
@@ -102,9 +82,9 @@ export function getLocalDateString(nowMs = Date.now()): string {
   return `${y}-${m}-${day}`;
 }
 
-export function clampWeightKg(kg: number): number {
-  if (!Number.isFinite(kg)) return PET_DEFAULT_WEIGHT_KG;
-  return Math.round(Math.min(PET_MAX_WEIGHT_KG, Math.max(PET_MIN_WEIGHT_KG, kg)) * 1000) / 1000;
+export function clampTokens(tokens: number): number {
+  if (!Number.isFinite(tokens)) return 0;
+  return Math.max(0, Math.round(tokens));
 }
 
 export function sanitizePetName(raw: unknown): string {
@@ -113,8 +93,12 @@ export function sanitizePetName(raw: unknown): string {
   return trimmed.length > 0 ? trimmed : PET_DEFAULT_NAME;
 }
 
+/**
+ * Only the 3 finalized v5.3.0 breeds are active (`classic`, `tuxedo`, `calico`).
+ * Legacy saved `'orange'` or unknown values gracefully fall back to `'classic'`.
+ */
 export function sanitizeBreed(raw: unknown): PetBreedId {
-  if (raw === 'tuxedo' || raw === 'orange' || raw === 'calico') {
+  if (raw === 'tuxedo' || raw === 'calico') {
     return raw;
   }
   return 'classic';
@@ -124,31 +108,29 @@ export function getBreedMeta(breed: PetBreedId): PetBreedMeta {
   return PET_BREEDS.find((b) => b.id === breed) ?? PET_BREEDS[0];
 }
 
-export function stageForWeight(weightKg: number): PetStage {
-  if (weightKg < 4.0) return 1;
-  if (weightKg < 5.8) return 2;
+export function stageForTokens(todayTokens: number): PetStage {
+  const safe = clampTokens(todayTokens);
+  if (safe < PET_STAGE2_TOKENS) return 1;
+  if (safe < PET_STAGE3_TOKENS) return 2;
   return 3;
 }
 
 export function getStageMeta(stage: PetStage): PetStageMeta {
-  return PET_STAGES.find((s) => s.stage === stage) ?? PET_STAGES[1];
+  return PET_STAGES.find((s) => s.stage === stage) ?? PET_STAGES[0];
 }
 
 export function createDefaultPetProfile(nowMs = Date.now()): PetProfileState {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     petName: PET_DEFAULT_NAME,
     breed: 'classic',
-    weightKg: PET_DEFAULT_WEIGHT_KG,
     growthEnabled: true,
-    totalTokensBurned: 0,
-    todayTokensBurned: 0,
+    todayTokens: 0,
+    totalTokensAllTime: 0,
     todayDate: getLocalDateString(nowMs),
     totalActiveSec: 0,
     totalIdleSec: 0,
-    minWeightKg: PET_DEFAULT_WEIGHT_KG,
-    maxWeightKg: PET_DEFAULT_WEIGHT_KG,
-    unlockedStages: [2],
+    unlockedStages: [1],
     lastUpdatedAt: nowMs,
   };
 }
@@ -158,45 +140,45 @@ export function normalizePetProfile(raw: unknown, nowMs = Date.now()): PetProfil
   if (!raw || typeof raw !== 'object') return base;
   const obj = raw as Record<string, unknown>;
 
-  const weightKg = clampWeightKg(typeof obj.weightKg === 'number' ? obj.weightKg : base.weightKg);
-  const currentStage = stageForWeight(weightKg);
+  const today = getLocalDateString(nowMs);
+  const savedDate = typeof obj.todayDate === 'string' ? obj.todayDate : today;
+  const sameDay = savedDate === today;
+
+  // Support both schemaVersion 2 (`todayTokens`, `totalTokensAllTime`)
+  // and legacy schemaVersion 1 (`todayTokensBurned`, `totalTokensBurned`)
+  const rawToday =
+    typeof obj.todayTokens === 'number'
+      ? obj.todayTokens
+      : typeof obj.todayTokensBurned === 'number'
+        ? obj.todayTokensBurned
+        : 0;
+  const rawTotal =
+    typeof obj.totalTokensAllTime === 'number'
+      ? obj.totalTokensAllTime
+      : typeof obj.totalTokensBurned === 'number'
+        ? obj.totalTokensBurned
+        : rawToday;
+
+  const todayTokens = sameDay ? clampTokens(rawToday) : 0;
+  const totalTokensAllTime = Math.max(todayTokens, clampTokens(rawTotal));
+  const growthEnabled = typeof obj.growthEnabled === 'boolean' ? obj.growthEnabled : true;
+  const currentStage = growthEnabled ? stageForTokens(todayTokens) : 2;
 
   const rawStages = Array.isArray(obj.unlockedStages) ? obj.unlockedStages : [];
   const stageSet = new Set<PetStage>([currentStage]);
   for (const s of rawStages) {
     if (s === 1) stageSet.add(1);
     else if (s === 2) stageSet.add(2);
-    else if (s === 3 || s === 4 || s === 5) stageSet.add(3);
+    else if (s === 3) stageSet.add(3);
   }
 
-  const today = getLocalDateString(nowMs);
-  const savedDate = typeof obj.todayDate === 'string' ? obj.todayDate : today;
-  const sameDay = savedDate === today;
-
-  const totalTokensBurned =
-    typeof obj.totalTokensBurned === 'number' && Number.isFinite(obj.totalTokensBurned)
-      ? Math.max(0, Math.round(obj.totalTokensBurned))
-      : 0;
-  const todayTokensBurned =
-    sameDay && typeof obj.todayTokensBurned === 'number' && Number.isFinite(obj.todayTokensBurned)
-      ? Math.max(0, Math.round(obj.todayTokensBurned))
-      : 0;
-
-  const minWeightKg = clampWeightKg(
-    typeof obj.minWeightKg === 'number' ? Math.min(obj.minWeightKg, weightKg) : weightKg
-  );
-  const maxWeightKg = clampWeightKg(
-    typeof obj.maxWeightKg === 'number' ? Math.max(obj.maxWeightKg, weightKg) : weightKg
-  );
-
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     petName: sanitizePetName(obj.petName),
     breed: sanitizeBreed(obj.breed),
-    weightKg,
-    growthEnabled: typeof obj.growthEnabled === 'boolean' ? obj.growthEnabled : true,
-    totalTokensBurned,
-    todayTokensBurned,
+    growthEnabled,
+    todayTokens,
+    totalTokensAllTime,
     todayDate: today,
     totalActiveSec:
       typeof obj.totalActiveSec === 'number' && Number.isFinite(obj.totalActiveSec)
@@ -206,8 +188,6 @@ export function normalizePetProfile(raw: unknown, nowMs = Date.now()): PetProfil
       typeof obj.totalIdleSec === 'number' && Number.isFinite(obj.totalIdleSec)
         ? Math.max(0, obj.totalIdleSec)
         : 0,
-    minWeightKg,
-    maxWeightKg,
     unlockedStages: Array.from(stageSet).sort((a, b) => a - b) as PetStage[],
     lastUpdatedAt:
       typeof obj.lastUpdatedAt === 'number' && Number.isFinite(obj.lastUpdatedAt)
@@ -216,57 +196,130 @@ export function normalizePetProfile(raw: unknown, nowMs = Date.now()): PetProfil
   };
 }
 
-export function applyOfflineCatchUp(profile: PetProfileState, nowMs = Date.now()): PetProfileState {
-  const normalized = normalizePetProfile(profile, nowMs);
-  if (!normalized.growthEnabled) {
-    return { ...normalized, lastUpdatedAt: nowMs };
-  }
-
-  const gapSec = Math.max(0, (nowMs - normalized.lastUpdatedAt) / 1000);
-  if (gapSec < 600) {
-    return { ...normalized, lastUpdatedAt: nowMs };
-  }
-
-  const rawGain = (gapSec / 3600) * OFFLINE_GAIN_KG_PER_HOUR;
-  const gainKg = Math.min(MAX_OFFLINE_GAIN_KG, rawGain);
-  return applyWeightDelta(normalized, gainKg, 0, 0, Math.min(gapSec, 72 * 3600), nowMs);
+function withUnlockedStage(unlocked: PetStage[], stage: PetStage): PetStage[] {
+  if (unlocked.includes(stage)) return unlocked;
+  return [...unlocked, stage].sort((a, b) => a - b) as PetStage[];
 }
 
-export function applyWeightDelta(
-  profile: PetProfileState,
-  deltaKg: number,
-  tokenDelta = 0,
-  activeSecDelta = 0,
-  idleSecDelta = 0,
-  nowMs = Date.now()
-): PetProfileState {
+/**
+ * Checks local natural-day boundary (00:00). If a new local date has begun,
+ * resets `todayTokens = 0` so the cat starts fresh as Lv.1 小奶猫 while
+ * preserving lifetime totals, pet name, breed, and unlocked stages.
+ */
+export function rolloverIfNewDay(profile: PetProfileState, nowMs = Date.now()): PetProfileState {
   const today = getLocalDateString(nowMs);
-  const rolledTodayTokens = profile.todayDate === today ? profile.todayTokensBurned : 0;
-  const nextWeight = profile.growthEnabled
-    ? clampWeightKg(profile.weightKg + deltaKg)
-    : profile.weightKg;
-  const nextStage = stageForWeight(nextWeight);
-
-  const stages = profile.unlockedStages.includes(nextStage)
-    ? profile.unlockedStages
-    : ([...profile.unlockedStages, nextStage].sort((a, b) => a - b) as PetStage[]);
-
+  if (profile.todayDate === today) return profile;
+  const nextStage: PetStage = profile.growthEnabled ? 1 : 2;
   return {
     ...profile,
-    weightKg: nextWeight,
-    totalTokensBurned: profile.totalTokensBurned + Math.max(0, Math.round(tokenDelta)),
-    todayTokensBurned: rolledTodayTokens + Math.max(0, Math.round(tokenDelta)),
     todayDate: today,
-    totalActiveSec: profile.totalActiveSec + Math.max(0, activeSecDelta),
-    totalIdleSec: profile.totalIdleSec + Math.max(0, idleSecDelta),
-    minWeightKg: Math.min(profile.minWeightKg, nextWeight),
-    maxWeightKg: Math.max(profile.maxWeightKg, nextWeight),
-    unlockedStages: stages,
+    todayTokens: 0,
+    unlockedStages: withUnlockedStage(profile.unlockedStages, nextStage),
     lastUpdatedAt: nowMs,
   };
 }
 
-export function stepPetGrowth(
+/**
+ * Feeds additional tokens to today's tally (with automatic 00:00 rollover).
+ */
+export function addFeedTokens(
+  profile: PetProfileState,
+  deltaTokens: number,
+  activeSecDelta = 0,
+  idleSecDelta = 0,
+  nowMs = Date.now()
+): PetProfileState {
+  const rolled = rolloverIfNewDay(profile, nowMs);
+  const safeDelta = clampTokens(deltaTokens);
+  const nextToday = rolled.todayTokens + safeDelta;
+  const nextAllTime = Math.max(nextToday, rolled.totalTokensAllTime + safeDelta);
+  const nextStage = rolled.growthEnabled ? stageForTokens(nextToday) : 2;
+
+  return {
+    ...rolled,
+    todayTokens: nextToday,
+    totalTokensAllTime: nextAllTime,
+    totalActiveSec: rolled.totalActiveSec + Math.max(0, activeSecDelta),
+    totalIdleSec: rolled.totalIdleSec + Math.max(0, idleSecDelta),
+    unlockedStages: withUnlockedStage(rolled.unlockedStages, nextStage),
+    lastUpdatedAt: nowMs,
+  };
+}
+
+/**
+ * Sets today's fed tokens directly (used by web simulator slider / quick presets).
+ */
+export function setTodayTokensDirect(
+  profile: PetProfileState,
+  targetTokens: number,
+  nowMs = Date.now()
+): PetProfileState {
+  const rolled = rolloverIfNewDay(profile, nowMs);
+  const nextToday = clampTokens(targetTokens);
+  const delta = Math.max(0, nextToday - rolled.todayTokens);
+  const nextAllTime = Math.max(nextToday, rolled.totalTokensAllTime + delta);
+  const nextStage = rolled.growthEnabled ? stageForTokens(nextToday) : 2;
+
+  return {
+    ...rolled,
+    todayTokens: nextToday,
+    totalTokensAllTime: nextAllTime,
+    unlockedStages: withUnlockedStage(rolled.unlockedStages, nextStage),
+    lastUpdatedAt: nowMs,
+  };
+}
+
+/**
+ * Reconciles authoritative daily token count scanned from local AI Agent logs
+ * by the macOS or Windows native host (handles crash/restart recovery + 00:00 reset).
+ */
+export function syncHostTodayTokens(
+  profile: PetProfileState,
+  hostTodayTokens: number,
+  hostDate?: string,
+  nowMs = Date.now()
+): PetProfileState {
+  const effectiveDate =
+    typeof hostDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(hostDate)
+      ? hostDate
+      : getLocalDateString(nowMs);
+  const nextToday = clampTokens(hostTodayTokens);
+  const dateChanged = profile.todayDate !== effectiveDate;
+
+  if (!dateChanged && nextToday === profile.todayTokens) {
+    return profile;
+  }
+
+  const positiveDelta = dateChanged ? nextToday : Math.max(0, nextToday - profile.todayTokens);
+  const nextAllTime = Math.max(nextToday, profile.totalTokensAllTime + positiveDelta);
+  const nextStage = profile.growthEnabled ? stageForTokens(nextToday) : 2;
+
+  return {
+    ...profile,
+    todayDate: effectiveDate,
+    todayTokens: nextToday,
+    totalTokensAllTime: nextAllTime,
+    unlockedStages: withUnlockedStage(profile.unlockedStages, nextStage),
+    lastUpdatedAt: nowMs,
+  };
+}
+
+/**
+ * Simulates crossing local midnight (00:00) in the Web simulator or native reset action.
+ */
+export function resetTodayFeeding(profile: PetProfileState, nowMs = Date.now()): PetProfileState {
+  const today = getLocalDateString(nowMs);
+  const nextStage: PetStage = profile.growthEnabled ? 1 : 2;
+  return {
+    ...profile,
+    todayDate: today,
+    todayTokens: 0,
+    unlockedStages: withUnlockedStage(profile.unlockedStages, nextStage),
+    lastUpdatedAt: nowMs,
+  };
+}
+
+export function stepPetActivityTick(
   profile: PetProfileState,
   catState: CatState,
   dtSec: number,
@@ -274,43 +327,57 @@ export function stepPetGrowth(
   nowMs = Date.now()
 ): PetProfileState {
   const safeDt = Math.max(0, Math.min(10, dtSec));
-  const safeTokens = Math.max(0, tokenDelta);
-  if (safeDt <= 0 && safeTokens <= 0) return profile;
+  const safeTokens = clampTokens(tokenDelta);
+  const rolled = rolloverIfNewDay(profile, nowMs);
+  if (safeDt <= 0 && safeTokens <= 0) return rolled;
 
-  let deltaKg = 0;
-  let activeSec = 0;
-  let idleSec = 0;
-
-  if (safeTokens > 0) {
-    deltaKg -= (safeTokens / 10000) * KG_LOSS_PER_10K_TOKENS;
-  }
-
-  if (catState === 'busy') {
-    activeSec = safeDt;
-    deltaKg -= (safeDt / 3600) * ACTIVE_CARDIO_KG_PER_HOUR;
-  } else if (catState === 'idle' || catState === 'stretchToSit') {
-    idleSec = safeDt;
-    deltaKg += (safeDt / 3600) * IDLE_GAIN_KG_PER_HOUR;
-  } else if (catState === 'sleep' || catState === 'stretchToSleep') {
-    idleSec = safeDt;
-    deltaKg += (safeDt / 3600) * SLEEP_GAIN_KG_PER_HOUR;
-  }
-
-  return applyWeightDelta(profile, deltaKg, safeTokens, activeSec, idleSec, nowMs);
+  const activeSec = catState === 'busy' ? safeDt : 0;
+  const idleSec = catState !== 'busy' ? safeDt : 0;
+  return addFeedTokens(rolled, safeTokens, activeSec, idleSec, nowMs);
 }
 
 /**
- * Step 1: Lock body morph strictly to the 100% original standard silhouette
- * while we perfect breed recoloring (奶牛猫 / 大橘) frame by frame.
+ * Live body morph driven by today's fed tokens (`<20M -> Lv.1`, `20M~100M -> Lv.2`, `>=100M -> Lv.3`).
+ * When `growthEnabled` is false, locks cleanly to Lv.2 标准成年猫.
  */
 export function computeBodyMorph(
-  _weightKg: number,
-  _growthEnabled: boolean,
+  todayTokens: number,
+  growthEnabled: boolean,
   breed: PetBreedId
 ): PetBodyMorph {
+  const stage: PetStage = growthEnabled ? stageForTokens(todayTokens) : 2;
+  return buildStagePreviewMorph(stage, breed);
+}
+
+export function buildStagePreviewMorph(
+  stage: PetStage,
+  breed: PetBreedId
+): PetBodyMorph {
+  if (stage === 1) {
+    return {
+      stage: 1,
+      chubFactor: -1.0,
+      breed,
+      runSpeedScale: 1.18,
+      showSweatDrop: false,
+      breathAmplitude: 0.2,
+      extraWidthPt: 0,
+    };
+  }
+  if (stage === 3) {
+    return {
+      stage: 3,
+      chubFactor: 1.0,
+      breed,
+      runSpeedScale: 0.62,
+      showSweatDrop: false,
+      breathAmplitude: 0.6,
+      extraWidthPt: 4,
+    };
+  }
   return {
-    chubFactor: 0,
     stage: 2,
+    chubFactor: 0,
     breed,
     runSpeedScale: 1.0,
     showSweatDrop: false,
@@ -322,45 +389,64 @@ export function computeBodyMorph(
 export function derivePetStatus(
   profile: PetProfileState,
   catState: CatState,
-  overrideWeightKg?: number | null
+  overrideTodayTokens?: number | null
 ): PetDerivedStatus {
-  const activeWeight =
-    typeof overrideWeightKg === 'number' ? clampWeightKg(overrideWeightKg) : profile.weightKg;
-  const morph = computeBodyMorph(activeWeight, profile.growthEnabled, profile.breed);
+  const activeTodayTokens =
+    typeof overrideTodayTokens === 'number'
+      ? clampTokens(overrideTodayTokens)
+      : profile.todayTokens;
+
+  const morph = computeBodyMorph(activeTodayTokens, profile.growthEnabled, profile.breed);
   const stageMeta = getStageMeta(morph.stage);
   const breedMeta = getBreedMeta(profile.breed);
-
-  const trend: PetWeightTrend =
-    !profile.growthEnabled
-      ? 'steady'
-      : catState === 'busy'
-        ? 'slimming'
-        : catState === 'sleep' || catState === 'idle'
-          ? 'gaining'
-          : 'steady';
-
   const moodLine = buildMoodLine(profile.petName, morph.stage, catState, profile.growthEnabled);
 
-  const nextSlimKg =
-    morph.stage > 1 ? Math.max(0, Math.round((activeWeight - stageMeta.minKg) * 100) / 100) : null;
-  const nextGainKg =
-    morph.stage < 3
-      ? Math.max(0, Math.round((PET_STAGES[morph.stage].minKg - activeWeight) * 100) / 100)
-      : null;
+  let nextStageTokens: number | null = null;
+  let tokensToNextStage: number | null = null;
+  let progressToNext = 1;
 
-  const progressInRange =
-    (activeWeight - PET_MIN_WEIGHT_KG) / (PET_MAX_WEIGHT_KG - PET_MIN_WEIGHT_KG);
+  if (!profile.growthEnabled) {
+    nextStageTokens = null;
+    tokensToNextStage = null;
+    progressToNext = 1;
+  } else if (morph.stage === 1) {
+    nextStageTokens = PET_STAGE2_TOKENS;
+    tokensToNextStage = Math.max(0, PET_STAGE2_TOKENS - activeTodayTokens);
+    progressToNext = Math.min(1, Math.max(0, activeTodayTokens / PET_STAGE2_TOKENS));
+  } else if (morph.stage === 2) {
+    nextStageTokens = PET_STAGE3_TOKENS;
+    tokensToNextStage = Math.max(0, PET_STAGE3_TOKENS - activeTodayTokens);
+    progressToNext = Math.min(
+      1,
+      Math.max(
+        0,
+        (activeTodayTokens - PET_STAGE2_TOKENS) / (PET_STAGE3_TOKENS - PET_STAGE2_TOKENS)
+      )
+    );
+  }
+
+  // Piecewise gauge progress: 0..20M occupies 0..0.35, 20M..100M occupies 0.35..0.85, 100M..140M occupies 0.85..1.0
+  let overallProgress: number;
+  if (activeTodayTokens <= PET_STAGE2_TOKENS) {
+    overallProgress = (activeTodayTokens / PET_STAGE2_TOKENS) * 0.35;
+  } else if (activeTodayTokens <= PET_STAGE3_TOKENS) {
+    overallProgress =
+      0.35 + ((activeTodayTokens - PET_STAGE2_TOKENS) / (PET_STAGE3_TOKENS - PET_STAGE2_TOKENS)) * 0.5;
+  } else {
+    overallProgress = 0.85 + Math.min(1, (activeTodayTokens - PET_STAGE3_TOKENS) / 40_000_000) * 0.15;
+  }
 
   return {
     stage: morph.stage,
     stageMeta,
     breedMeta,
-    trend,
     morph,
     moodLine,
-    nextSlimKg,
-    nextGainKg,
-    progressInRange: Math.min(1, Math.max(0, progressInRange)),
+    activeTodayTokens,
+    nextStageTokens,
+    tokensToNextStage,
+    progressToNext,
+    overallProgress: Math.min(1, Math.max(0, overallProgress)),
   };
 }
 
@@ -371,21 +457,21 @@ function buildMoodLine(
   growthEnabled: boolean
 ): string {
   if (!growthEnabled) {
-    return `${name}已锁定标准形态，专心值班亮灯`;
+    return `${name}已锁定标准成年猫形态，专心值班亮灯`;
   }
   if (catState === 'busy') {
-    if (stage === 3) return `${name}迈着圆滚滚小短腿冒汗猛追，正在努力甩肉…`;
-    if (stage === 1) return `${name}化身元气小奶猫蹦蹦跳跳追球，步频拉满！`;
-    return `${name}全力打工追球中，正在稳步燃脂`;
+    if (stage === 1) return `${name}还是蹦蹦跳跳的小奶猫，边追玩具边干饭攒 Token`;
+    if (stage === 2) return `${name}已长成元气成年猫，全力疾驰吃进今日猫粮`;
+    return `${name}今日已吃成软糯大猫球，迈着小短腿慢吞吞追球中`;
   }
   if (catState === 'sleep') {
-    if (stage === 3) return `${name}缩成一颗厚实糯米大猫球，呼呼大睡长肉肉中`;
-    if (stage === 1) return `${name}蜷成小小一团奶猫毛球，睡得正香`;
-    return `${name}窝在玩具旁安心打盹，体脂悄悄上升`;
+    if (stage === 1) return `${name}蜷成小小一团奶猫毛球打盹，等你唤醒喂 Token`;
+    if (stage === 2) return `${name}吃饱喝足安心打盹，随时准备冲刺 100M`;
+    return `${name}吃撑缩成厚实糯米大猫球呼呼大睡，明日 0:00 重置`;
   }
-  if (stage === 3) return `${name}坐成一颗圆润软糯的大福团子，等你派活减肥`;
-  if (stage === 1) return `${name}歪着大脑袋眨巴星星眼，随时准备扑向玩具`;
-  return `${name}端坐守在玩具旁待命，姿态优雅状态在线`;
+  if (stage === 1) return `${name}歪着大脑袋守在玩具旁，喂满 20M 就会长大`;
+  if (stage === 2) return `${name}端坐守在玩具旁待命，再吃满 100M 变身大猫球`;
+  return `${name}坐成一颗圆润软糯的大福团子，今天已经吃得超满足`;
 }
 
 export function loadLocalPetProfile(): PetProfileState {
@@ -393,7 +479,7 @@ export function loadLocalPetProfile(): PetProfileState {
     const raw = localStorage.getItem(STORAGE_PET_PROFILE_KEY);
     if (!raw) return createDefaultPetProfile();
     const parsed = JSON.parse(raw);
-    return applyOfflineCatchUp(normalizePetProfile(parsed));
+    return normalizePetProfile(parsed);
   } catch {
     return createDefaultPetProfile();
   }
@@ -408,9 +494,11 @@ export function saveLocalPetProfile(profile: PetProfileState): void {
 }
 
 export function formatTokenCount(tokens: number): string {
-  if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(2)}M`;
-  if (tokens >= 1_000) return `${(tokens / 1_000).toFixed(1)}K`;
-  return String(Math.round(tokens));
+  const safe = Math.max(0, tokens);
+  if (safe >= 100_000_000) return `${(safe / 1_000_000).toFixed(1)}M`;
+  if (safe >= 1_000_000) return `${(safe / 1_000_000).toFixed(2)}M`;
+  if (safe >= 1_000) return `${(safe / 1_000).toFixed(1)}K`;
+  return String(Math.round(safe));
 }
 
 export function formatDurationShort(totalSec: number): string {

@@ -23,6 +23,7 @@ import {
   WinWidgetConfig,
 } from '../types/catOnDuty';
 import { loadSpriteBank, SpriteBank } from '../engine/catRenderer';
+import { loadV6AtlasBank } from '../engine/v6AtlasRenderer';
 import {
   generateMenuBarGif,
   PromoSceneStyle,
@@ -59,93 +60,87 @@ function buildCopyTemplates(petName: string, breedName: string): CopyTemplate[] 
   return [
     {
       id: 'xhs',
-      platform: '小红书 · v5.2.2 爆款种草版',
+      platform: '小红书 · v5.3.0 爆款种草版',
       badge: '图文 / 短视频',
-      title: `给电脑养了只电子打工猫！AI 写代码时它会追蝴蝶、扑激光绿点🐱（Mac & Win11 都能养）`,
+      title: `给电脑养了只会吃 Token 长胖的打工猫🐱 每天从小奶猫吃成大猫球（Mac & Win11）`,
       body: `让 AI Agent 帮我写代码时最纠结的事——
 切出去摸鱼怕它早写完了浪费时间，一直干等屏幕又好枯燥🥲
 
-于是我捣鼓了一个超治愈的桌面小猫状态灯「Cat on Duty v${APP_VERSION}」✨
-macOS 住菜单栏、Windows 11 变身可拖动悬浮挂件，抬头看一眼就知道 WorkBuddy 有没有在干活：
+于是我把桌面小猫状态灯「Cat on Duty」升级到了 v${APP_VERSION} ✨
+macOS 住菜单栏、Windows 11 变身可拖动悬浮挂件，现在 Token 就是它的猫粮，用得越多吃得越胖：
 
-🦋 正在干活：6 帧像素小猫迈开小短腿狂追玩具——支持 5 款追逐玩具随心换（毛线球 / 小鱼干 / 蝴蝶 / 激光绿点 / 纸飞机）！
-🤸 刚写完啦：丝滑伸个大懒腰坐下来守着玩具眨眼，提醒你“写完快切回来验收”
-😴 摸鱼太久：再伸个懒腰蜷成一团趴睡打盹，飘出轻柔 zzz，新任务一来立刻惊醒！
+🍼 < 20M Token：Lv.1 小奶猫，大头短腿蹦跳着狂追毛线球/小鱼干/蝴蝶/激光点/纸飞机
+🐱 20~100M Token：Lv.2 标准成年猫，写完代码会丝滑伸大懒腰坐下等你验收
+🍡 ≥ 100M Token：Lv.3 糯米大猫球，破亿直接圆成一只大猫球，久闲蜷身打盹飘 zzz
+🕛 每天凌晨 0:00 自动重置回小奶猫，重启也会先读当日日志恢复体型，24 小时挂机也不怕！
 
-🎨 还内置「四款精修花色」+「自定义起名」：
-- 经典剪影 · 奶牛猫 · 大橘 · 三花 四款花色随心切（我家这只叫「${petName}」，现在是${breedName}！）
-- 不靠 CPU 误判！直接读 WorkBuddy 会话日志尾部，AI 思考十几秒不输出也不会误停
-- 深浅色桌面自动适配，轻量常驻完全不卡电脑`,
+🎨 内置三款全新 @4x 高清花色 + 自定义起名：
+- 经典剪影 · 奶牛猫 · 三花 三款花色随心切（我家这只叫「${petName}」，现在是${breedName}！）
+- 不靠 CPU 误判！直读 WorkBuddy 会话日志，AI 长思考静默期也不会误停`,
       tags: '#AI编程 #效率神器 #桌面美化 #独立开发 #Mac软件 #Windows11 #打工猫',
     },
     {
       id: 'jike-x',
       platform: '即刻 / X (Twitter) · 极客分享版',
       badge: '短动态',
-      title: `Cat on Duty v${APP_VERSION} 发布：macOS + Windows 11 双端 AI 打工猫状态灯`,
-      body: `AI coding agent 跑任务时本地 CPU 几乎不动，全在等云端 API 响应，经常分不清它是在干活还是已经结束。
+      title: `Cat on Duty v${APP_VERSION} 发布：每天吃 Token 长胖的桌面 AI 打工猫（macOS + Win11）`,
+      body: `把桌面小猫状态灯「Cat on Duty」升级到了 v${APP_VERSION}（macOS 原生菜单栏 + Windows 11 悬浮挂件双端同步），这次上线了「Token = 猫粮」每日成长机制：
 
-刚刚把桌面小猫状态灯「Cat on Duty」升级到了 v${APP_VERSION}（macOS 原生菜单栏 + Windows 11 置顶悬浮挂件双端同步）：
-• 干活中：6 帧奔跑追逐 5 款玩具（毛线球 / 小鱼干 / 蝴蝶 / 激光绿点 / 纸飞机）
-• 刚完成：60fps 连续补间丝滑伸懒腰 → 蹲坐守玩具眨眼
-• 久闲休息：伸懒腰 → 趴睡打盹飘 zzz
-• 支持 4 款原画逐帧精修花色（经典剪影 / 奶牛猫 / 大橘 / 三花）与自定义起名
+• < 20M：Lv.1 小奶猫（蹦跳追玩具）
+• 20M ~ 100M：Lv.2 标准成年猫（全速奔跑 + 丝滑伸懒腰）
+• ≥ 100M：Lv.3 糯米大猫球（圆滚滚小短腿扭屁股追玩具）
+• 每天凌晨 0:00 自然日自动重置回小奶猫；中途重启会先全量扫描当日 WorkBuddy 日志去重汇总后恢复当前体型
 
-判定核心不看 CPU，直接结合进程探活与倒序扫描 WorkBuddy 最新 .jsonl 尾部 64KB + 动态冷静窗口，不误报也不漏报。每天看它在屏幕角落认真干活，写代码的心情都变好了。`,
+同时切换为经典剪影 / 奶牛猫 / 三花三款 @4x 高清图集 + 全新重绘的 5 款追逐玩具（按小猫体型反比缩放）。每天看它吃 Token 慢慢变圆，写代码的心情都变好了。`,
       tags: '#IndieHacker #WorkBuddy #AIAgent #macOS #Windows11 #CatOnDuty',
     },
     {
       id: 'v2ex-github',
       platform: 'V2EX / 掘金 · 技术原理版',
       badge: '技术安利',
-      title: `做了个 macOS + Windows 11 双端 AI Agent 状态灯：Cat on Duty v${APP_VERSION}`,
-      body: `平时用 WorkBuddy 经常切屏处理别的事，但系统监控很难判断云端 Agent 是否还在执行。于是写了这个极简双端状态灯 Cat on Duty（最新已到 v${APP_VERSION}）：
+      title: `Cat on Duty v${APP_VERSION}：会吃 Token 长胖的双端 AI Agent 桌面状态灯（macOS + Win11）`,
+      body: `平时用 WorkBuddy 跑长任务经常切屏处理别的事，于是做了个极简双端状态灯 Cat on Duty（最新已更新至 v${APP_VERSION}）：
 
-1. 零 CPU 误判的两层状态机：
-   - 进程层：macOS 侧基于 libproc，Windows 侧基于进程句柄探测 WorkBuddy 主进程；
-   - 日志层：仅读取最新 .jsonl 尾部 64KB，倒序匹配 tool / function_call 与 assistant 消息，配合自适应 calmAfter 冷静窗口，大模型长思考静默期也不会误停。
-2. v${APP_VERSION} 视觉与动画升级：
-   - 保留 100% 原版 @2x 精灵轮廓，逐帧精修了 4 款花色（经典剪影 / 奶牛猫 / 大橘 / 三花），深浅色主题自动保底对比度；
-   - 新增蝴蝶、激光绿点、纸飞机 3 款柔边 @2x 追逐玩具（共 5 款可选），每款具备独立轨迹与静置姿态；
-   - 60fps C¹ 连续补间伸懒腰动画，奔跑/蹲坐/趴睡首尾丝滑衔接无跳帧，支持自定义宠物名本地持久化。
-
-双端轻量常驻：macOS 为纯原生 Swift + CoreGraphics，Windows 11 为置顶可拖动 WebView2 透明挂件（支持毛玻璃胶囊 / 透明无底与边缘磁吸）。`,
+1. 零 CPU 误判 + 当日 Token 精准回溯：
+   - 进程层：macOS 侧基于 NSWorkspace + libproc，Windows 侧基于进程枚举探测 WorkBuddy；
+   - 日志层：启动与跨本地 00:00 时全量扫描当日修改过的 ~/.workbuddy/projects/*/*.jsonl，按 message.id / requestId 去重累加总 Token（含输入、输出与缓存），随后以字节偏移量做 O(delta) 增量轮询。
+2. v${APP_VERSION} 每日投喂三形态与 @4x 图集升级：
+   - < 20M 为 Lv.1 小奶猫，20~100M 为 Lv.2 标准成年猫，≥ 100M 为 Lv.3 糯米大猫球，每天 0:00 自动重置回 Lv.1（菜单可一键开关变形）；
+   - 切换为经典剪影 / 奶牛猫 / 三花三款 @4x 三形态精灵图集与新版 5 款追逐玩具（按体型反比缩放），完整保留 60fps 伸懒腰转场与自定义宠物起名。`,
       tags: '#独立开发 #AIAgent #macOS #Windows11 #开源分享',
     },
     {
       id: 'wechat',
       platform: '微信朋友圈 · 轻松日常版',
       badge: '朋友圈',
-      title: `今日快乐源泉：我的电子打工猫「${petName}」升级到 v${APP_VERSION} 啦！`,
-      body: `给电脑养了只超听话的桌面小猫「Cat on Duty」🎉
-现在有经典黑猫、奶牛猫、大橘、三花四种花色可以换，还能自己给它起名字，追逐玩具也加到了 5 种（毛线球、小鱼干、蝴蝶、激光绿点、纸飞机）！
+      title: `今日快乐源泉：我的电子打工猫「${petName}」吃 Token 吃成大猫球啦！`,
+      body: `给电脑养的桌面小猫「Cat on Duty」升级到 v${APP_VERSION} 了🎉
+现在有经典剪影、奶牛猫、三花三种花色，还有毛线球、小鱼干、蝴蝶、激光绿点、纸飞机 5 款新玩具！
 
-让 AI 帮我干活再也不用老切屏偷看了，抬头瞄一眼小猫就行：
-🐾 迈着小短腿狂追蝴蝶/激光点 = AI 正在拼命干活
-🤸 舒舒服服伸个大懒腰坐下 = 写好啦，快去验收
-😴 团成一团呼呼大睡飘 zzz = 休息摸鱼中
+最好玩的是每天打开都是一只小小奶猫，AI 用掉的 Token 就是它的猫粮：
+🍼 20M 以内是元气小奶猫，蹦蹦跳跳追玩具
+🐱 吃够 20M 长成标准成年猫，写完活会伸大懒腰报喜
+🍡 破 100M 直接胖成圆滚滚糯米大猫球，每天凌晨 0 点重置！
 
-Mac 菜单栏和 Windows 11 桌面都能装，有想要领养一只的朋友直接找我拿～`,
+Mac 菜单栏和 Windows 11 桌面都能装，想要领养一只的朋友直接拿上面那张图发给 WorkBuddy 就行～`,
       tags: '',
     },
     {
       id: 'dual-platform',
       platform: 'Windows 11 & macOS · 双端安利版',
       badge: '双端同步',
-      title: `Windows 11 悬浮挂件 + macOS 菜单栏！双端都能养的 AI 打工猫 v${APP_VERSION}`,
-      body: `很多 Windows 和 Mac 双修的朋友一直在找同一套好用的 AI 状态提示工具，「Cat on Duty v${APP_VERSION}」现在两端体验已经完全拉齐啦：
+      title: `Windows 11 悬浮挂件 + macOS 菜单栏！双端同步的每日喂食打工猫 v${APP_VERSION}`,
+      body: `「Cat on Duty v${APP_VERSION}」现在 macOS 菜单栏与 Windows 11 悬浮挂件两端已完全同步：
 
 🖥️ Windows 11 桌面置顶挂件：
-- 自由拖动到屏幕任意角落，靠近边缘自动磁吸贴边，支持 1x / 1.5x / 2x 缩放
-- 毛玻璃小胶囊 & 纯透明无底一键切换，不挡视线超精致
+- 自由拖动与四边磁吸，支持 1x / 1.5x / 2x 缩放、毛玻璃胶囊 & 纯透明无底一键切换
 
 🍎 macOS 原生菜单栏常驻：
-- 零第三方依赖，直接融进屏幕右上角菜单栏，随系统深浅色自动适配
+- 直接住在屏幕右上角菜单栏，随系统深浅色自动适配，菜单实时显示今日投喂 Token 与当前体型
 
 🐱 双端共享 v${APP_VERSION} 核心体验：
-- 经典剪影 / 奶牛猫 / 大橘 / 三花 四款精修花色 + 自定义宠物起名
-- 5 款追逐玩具随心切（毛线球 / 小鱼干 / 蝴蝶 / 激光绿点 / 纸飞机），完工丝滑伸懒腰、久闲趴睡打盹
-- 直读 WorkBuddy 会话日志尾部，精准不误判`,
+- 经典剪影 / 奶牛猫 / 三花 3 款 @4x 高清花色 + 5 款新版追逐玩具
+- 每日 Token 喂食变形（<20M 小奶猫 → 20~100M 成年猫 → ≥100M 大猫球），凌晨 0:00 重置、重启自动扫描日志恢复体型`,
       tags: '#Windows11 #macOS #桌面美学 #AI工具 #效率神器 #CatOnDuty',
     },
   ];
@@ -188,7 +183,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
   const bankRef = useRef<SpriteBank | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
 
-  const promoMorph = useMemo(() => computeBodyMorph(4.5, false, promoBreed), [promoBreed]);
+  const promoMorph = useMemo(() => computeBodyMorph(48_000_000, true, promoBreed), [promoBreed]);
   const activeBreedMeta = useMemo(() => getBreedMeta(promoBreed), [promoBreed]);
   const copyTemplates = useMemo(
     () => buildCopyTemplates(petProfile.petName, activeBreedMeta.name),
@@ -218,12 +213,11 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
     };
   }, [recordedUrl, gifUrl]);
 
-  // Render crisp real-sprite v5.2 social media posters whenever theme / toy / breed / petName changes
+  // Render crisp @4x v5.3.0 social media posters whenever theme / toy / breed / petName changes
   useEffect(() => {
     let cancelled = false;
-    loadSpriteBank().then((bank) => {
+    loadV6AtlasBank().then((v6Bank) => {
       if (cancelled) return;
-      bankRef.current = bank;
       const opts = {
         theme: promoTheme,
         toy: videoToy,
@@ -231,10 +225,10 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
         petName: petProfile.petName,
       };
       setPosterUrls({
-        adopt: renderPromoPosterDataUrl(bank, 'adopt', opts),
-        xhs: renderPromoPosterDataUrl(bank, 'xhs', opts),
-        wide: renderPromoPosterDataUrl(bank, 'wide', opts),
-        square: renderPromoPosterDataUrl(bank, 'square', opts),
+        adopt: renderPromoPosterDataUrl(v6Bank, 'adopt', opts),
+        xhs: renderPromoPosterDataUrl(v6Bank, 'xhs', opts),
+        wide: renderPromoPosterDataUrl(v6Bank, 'wide', opts),
+        square: renderPromoPosterDataUrl(v6Bank, 'square', opts),
       });
     });
     return () => {
@@ -501,7 +495,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
                 Cat on Duty v{APP_VERSION} 双端实机演示 · 动图 & 视频工坊
               </h2>
               <p className="text-xs text-zinc-400">
-                已同步四款精修花色与丝滑伸懒腰：连播五段（追球干活 → 伸懒腰坐下 → 蹲坐守球 → 伸懒腰趴下 → 久闲趴睡），一键导出 .gif 与 .mp4。
+                已同步三款定稿花色与丝滑伸懒腰：连播五段（追玩具干活 → 伸懒腰坐下 → 蹲坐守球 → 伸懒腰趴下 → 久闲趴睡），一键导出 .gif 与 .mp4。
               </p>
             </div>
           </div>
@@ -790,10 +784,10 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
             <ImageIcon className="h-4 w-4 text-sky-400" />
             <div>
               <h2 className="text-sm font-medium text-zinc-100">
-                社交媒体高清配图 & 桌面打工猫推荐卡（四花色真机原画实时合成）
+                社交媒体高清配图 & 桌面打工猫推荐卡（@4x 三花色三形态实时合成）
               </h2>
               <p className="text-xs text-zinc-400">
-                含「桌面打工猫推荐卡」（附 WorkBuddy 口令与仓库地址）及三张社媒尺寸海报；切换上方花色 / 深浅主题 / 追逐物实时刷新。
+                含「桌面打工猫推荐卡」（展示三款花色 + 每日吃 Token 三形态进化 + WorkBuddy 口令与仓库地址）及三张社媒尺寸海报；切换上方花色 / 深浅主题 / 玩具实时刷新。
               </p>
             </div>
           </div>
@@ -873,7 +867,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
               v{APP_VERSION} 多平台推荐文案模板（点击一键复制）
             </h2>
             <p className="text-xs text-zinc-400">
-              已全面同步至 v{APP_VERSION}（四花色、丝滑伸懒腰、自定义起名「{petProfile.petName}」、macOS & Windows 11 双端上线）。
+              已全面同步至 v{APP_VERSION}（三款 @4x 定稿花色、每日 Token 喂食三形态、凌晨 0:00 重置、自定义起名「{petProfile.petName}」、macOS & Windows 11 双端上线）。
             </p>
           </div>
         </div>

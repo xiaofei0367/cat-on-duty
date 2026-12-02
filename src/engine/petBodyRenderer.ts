@@ -9,6 +9,7 @@ import {
   STRETCH_SPRITE_H,
   STRETCH_SPRITE_W,
 } from './stretchSprites';
+import { warpCoatBufferForMorph } from './bodyMorphWarp';
 
 export type SpritePoseKind = 'sit' | 'sleep' | 'run' | 'stretch';
 
@@ -184,13 +185,12 @@ export function drawOriginalStyledSprite(
   if (!cctx) return;
 
   cctx.clearRect(0, 0, bufW, bufH);
+  cctx.globalCompositeOperation = 'source-over';
   cctx.imageSmoothingEnabled = true;
   cctx.imageSmoothingQuality = 'high';
 
   if (morph.breed === 'tuxedo') {
     paintBreedOnOriginalMask(cctx, maskBuf, bufW, bufH, ox, dark, 'tuxedo', opts);
-  } else if (morph.breed === 'orange') {
-    paintBreedOnOriginalMask(cctx, maskBuf, bufW, bufH, ox, dark, 'orange', opts);
   } else if (morph.breed === 'calico') {
     paintBreedOnOriginalMask(cctx, maskBuf, bufW, bufH, ox, dark, 'calico', opts);
   } else {
@@ -199,14 +199,33 @@ export function drawOriginalStyledSprite(
     cctx.globalCompositeOperation = 'source-in';
     cctx.fillStyle = dark ? 'rgb(245, 247, 250)' : 'rgb(28, 28, 31)';
     cctx.fillRect(0, 0, bufW, bufH);
+    cctx.globalCompositeOperation = 'source-over';
   }
 
-  // 3. Blit to display canvas at exact original logical position & size
-  const drawX = x - pad;
-  const drawY = BAR_H - cgY - totalH;
+  // 2.5 Optional pose-aware @2x anatomical body sculpting (zero-warp fast path when chubFactor === 0)
+  const warped =
+    Math.abs(morph.chubFactor) >= 0.005
+      ? warpCoatBufferForMorph(
+          coatBuf,
+          ox,
+          width,
+          height,
+          morph,
+          opts.pose,
+          opts.animTime ?? 0
+        )
+      : null;
 
-  const pxW = Math.max(1, Math.ceil(totalW * scale));
-  const pxH = Math.max(1, Math.ceil(totalH * scale));
+  const finalSrc = warped ? warped.canvas : coatBuf;
+  const finalW = warped ? warped.logicalW : totalW;
+  const finalH = warped ? warped.logicalH : totalH;
+
+  // 3. Blit to display canvas at exact logical anchor position & size
+  const drawX = x - pad - (warped ? warped.extraLeftPt : 0);
+  const drawY = BAR_H - cgY - finalH;
+
+  const pxW = Math.max(1, Math.ceil(finalW * scale));
+  const pxH = Math.max(1, Math.ceil(finalH * scale));
   outBuf = ensureBuf(outBuf, pxW, pxH);
   const octx = outBuf.getContext('2d');
   if (!octx) return;
@@ -214,11 +233,11 @@ export function drawOriginalStyledSprite(
   octx.clearRect(0, 0, pxW, pxH);
   octx.imageSmoothingEnabled = true;
   octx.imageSmoothingQuality = 'high';
-  octx.drawImage(coatBuf, 0, 0, pxW, pxH);
+  octx.drawImage(finalSrc, 0, 0, pxW, pxH);
 
   ctx.save();
   ctx.globalAlpha *= alpha;
-  ctx.drawImage(outBuf, drawX, drawY, totalW, totalH);
+  ctx.drawImage(outBuf, drawX, drawY, finalW, finalH);
   ctx.restore();
 }
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Download, Moon, Sun, Wifi } from 'lucide-react';
+import { Check, Download, Moon, Pencil, Sun, Wifi } from 'lucide-react';
 import {
   APP_VERSION,
   CatState,
@@ -14,7 +14,7 @@ import {
 } from '../types/catOnDuty';
 import { AnimationClock } from '../hooks/useCatStateMachine';
 import { loadSpriteBank } from '../engine/catRenderer';
-import { PET_BREEDS } from '../engine/petGrowthEngine';
+import { formatTokenCount, PET_BREEDS } from '../engine/petGrowthEngine';
 import { generateMenuBarGif } from '../engine/menuBarPromoRenderer';
 import { CatLampCanvas } from './CatLampCanvas';
 
@@ -33,6 +33,8 @@ interface MacMenuBarSimulatorProps {
   onTriggerStretchToSleep: () => void;
   onSelectToy: (toy: ToyType) => void;
   onSelectBreed: (breed: PetBreedId) => void;
+  onSetPetName: (name: string) => void;
+  onSetGrowthEnabled: (enabled: boolean) => void;
   onToggleTheme: (theme: MenuBarTheme) => void;
   onToggleProcess: (running: boolean) => void;
 }
@@ -52,10 +54,14 @@ export const MacMenuBarSimulator: React.FC<MacMenuBarSimulatorProps> = ({
   onTriggerStretchToSleep,
   onSelectToy,
   onSelectBreed,
+  onSetPetName,
+  onSetGrowthEnabled,
   onToggleTheme,
   onToggleProcess,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [draftName, setDraftName] = useState(petProfile.petName);
   const [exportingGif, setExportingGif] = useState(false);
   const [clockText, setClockText] = useState(() =>
     new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
@@ -85,7 +91,12 @@ export const MacMenuBarSimulator: React.FC<MacMenuBarSimulatorProps> = ({
 
   const isDark = theme === 'dark';
   const toyLabel = getToyMeta(chaseToy).name;
-  const tooltip = `Cat on Duty — 奔跑追${toyLabel}=干活中, 伸懒腰坐下守${toyLabel}=已完成, 久闲伸懒腰趴睡=休息中`;
+  const tooltip = `${petProfile.petName} · ${petDerived.breedMeta.name} · Lv.${petDerived.stage} ${petDerived.stageMeta.title} — 奔跑追${toyLabel}=干活中`;
+
+  const commitRename = () => {
+    onSetPetName(draftName);
+    setRenaming(false);
+  };
 
   const handleExportCurrentBarGif = async () => {
     setExportingGif(true);
@@ -202,18 +213,89 @@ export const MacMenuBarSimulator: React.FC<MacMenuBarSimulatorProps> = ({
                     : 'border-zinc-300 bg-white/95 text-zinc-900'
                 }`}
               >
-                <div className="px-2.5 py-1 text-xs font-medium opacity-70">
+                <div className="px-2.5 py-1 text-xs font-medium opacity-80">
                   <div>Cat on Duty v{APP_VERSION}</div>
-                  <div className="mt-0.5 text-[10px] opacity-85">
-                    {petProfile.petName} · {petDerived.breedMeta.name}
+                  <div className="mt-0.5 text-[10px] opacity-90">
+                    {petProfile.petName} · {petDerived.breedMeta.name} · Lv.{petDerived.stage} {petDerived.stageMeta.title}
+                  </div>
+                  <div className="mt-0.5 font-mono text-[10px] tabular-nums opacity-75">
+                    今日投喂 {formatTokenCount(petDerived.activeTodayTokens)} · 00:00 重置
                   </div>
                 </div>
                 <div
                   className={`my-1 h-px ${isDark ? 'bg-zinc-700/80' : 'bg-zinc-200'}`}
                 />
 
+                {renaming ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      commitRename();
+                    }}
+                    className="flex items-center gap-1 px-1.5 py-1"
+                  >
+                    <input
+                      type="text"
+                      maxLength={12}
+                      autoFocus
+                      value={draftName}
+                      onChange={(e) => setDraftName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') setRenaming(false);
+                      }}
+                      placeholder="小煤球"
+                      className={`min-w-0 flex-1 rounded border px-1.5 py-0.5 text-xs outline-none ${
+                        isDark
+                          ? 'border-zinc-600 bg-zinc-900 text-zinc-100 focus:border-blue-500'
+                          : 'border-zinc-300 bg-white text-zinc-900 focus:border-blue-500'
+                      }`}
+                    />
+                    <button
+                      type="submit"
+                      className="rounded bg-blue-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-blue-500 shrink-0"
+                    >
+                      保存
+                    </button>
+                  </form>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftName(petProfile.petName);
+                      setRenaming(true);
+                    }}
+                    className={`flex w-full items-center justify-between rounded px-2.5 py-1 text-left text-xs transition ${
+                      isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-500 hover:text-white'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Pencil className="h-3 w-3 opacity-80" />
+                      <span>给小猫取名…</span>
+                    </span>
+                    <span className="max-w-[76px] truncate text-[10px] opacity-75">
+                      {petProfile.petName}
+                    </span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => onSetGrowthEnabled(!petProfile.growthEnabled)}
+                  className={`flex w-full items-center justify-between rounded px-2.5 py-1 text-left text-xs transition ${
+                    isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-500 hover:text-white'
+                  }`}
+                >
+                  <span>每日成长变形</span>
+                  <span className="font-mono text-[10px] opacity-80">
+                    {petProfile.growthEnabled ? '开启' : '锁定 Lv.2'}
+                  </span>
+                </button>
+                <div
+                  className={`my-1 h-px ${isDark ? 'bg-zinc-700/80' : 'bg-zinc-200'}`}
+                />
+
                 <div className="px-2.5 py-1">
-                  <div className="mb-1 text-[10px] opacity-60">品种花色</div>
+                  <div className="mb-1 text-[10px] opacity-60">品种花色（3 款）</div>
                   <div className="flex flex-wrap gap-1">
                     {PET_BREEDS.map((b) => (
                       <button

@@ -1,11 +1,12 @@
 import React, { useCallback, useState } from 'react';
-import { AppWindow, Heart, Monitor, Palette, RefreshCw, Sparkles } from 'lucide-react';
+import { AppWindow, Check, Flame, Layers, Monitor, Palette, Pencil, RefreshCw, Sparkles } from 'lucide-react';
 import {
   APP_VERSION,
   PlatformPreview,
   WinWidgetConfig,
 } from './types/catOnDuty';
 import { useCatStateMachine } from './hooks/useCatStateMachine';
+import { formatTokenCount } from './engine/petGrowthEngine';
 import { MacMenuBarSimulator } from './components/MacMenuBarSimulator';
 import { Win11WidgetSimulator } from './components/Win11WidgetSimulator';
 import { AgentSignalInspector } from './components/AgentSignalInspector';
@@ -14,9 +15,10 @@ import { PromoStudio } from './components/PromoStudio';
 import { DesktopWidgetView } from './components/DesktopWidgetView';
 import { LogoStudio } from './components/LogoStudio';
 import { PetGrowthPanel } from './components/PetGrowthPanel';
+import { StageArtStudio } from './components/StageArtStudio';
 import { UpdateCheckModal } from './components/UpdateCheckModal';
 
-type AppTab = 'simulator' | 'growth' | 'promo' | 'logos';
+type AppTab = 'simulator' | 'growth' | 'stages' | 'promo' | 'logos';
 
 const STORAGE_WIN_CONFIG_KEY = 'cat_on_duty_win_widget_v1';
 
@@ -68,6 +70,8 @@ const SimulatorApp: React.FC = () => {
   const [platform, setPlatform] = useState<PlatformPreview>('windows');
   const [winConfig, setWinConfig] = useState<WinWidgetConfig>(loadWinConfig);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [quickRenaming, setQuickRenaming] = useState(false);
+  const [quickDraftName, setQuickDraftName] = useState('');
 
   const updateWinConfig = useCallback((patch: Partial<WinWidgetConfig>) => {
     setWinConfig((prev) => {
@@ -117,12 +121,9 @@ const SimulatorApp: React.FC = () => {
     setPetName,
     setPetBreed,
     setGrowthEnabled,
-    setWeightDirect,
-    simulateWorkBurn,
-    simulateSlacking,
-    simulateOfflineNight,
-    resetPetWeight,
-    importPetProfileJson,
+    setTodayTokens,
+    feedTokens,
+    resetTodayMidnight,
   } = useCatStateMachine();
 
   return (
@@ -157,7 +158,7 @@ const SimulatorApp: React.FC = () => {
                 </button>
               </div>
               <p className="text-xs text-zinc-400">
-                WorkBuddy 桌面小猫状态灯 — 4 款逐帧精修花色 · 5 款追逐玩具 · 丝滑伸懒腰
+                WorkBuddy 桌面小猫状态灯 — 每日 Token 喂食三形态进化 · 00:00 重置 · 三款 @4x 花色
               </p>
             </div>
           </div>
@@ -180,19 +181,31 @@ const SimulatorApp: React.FC = () => {
               onClick={() => setActiveTab('growth')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition whitespace-nowrap shrink-0 ${
                 activeTab === 'growth'
-                  ? 'bg-rose-500/15 text-rose-200 ring-1 ring-rose-500/40'
+                  ? 'bg-emerald-500/15 text-emerald-200 ring-1 ring-emerald-500/40'
                   : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              <Heart className="h-3.5 w-3.5" />
-              <span>花色精修台</span>
+              <Flame className="h-3.5 w-3.5" />
+              <span>今日投喂成长</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('stages')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                activeTab === 'stages'
+                  ? 'bg-sky-500/15 text-sky-200 ring-1 ring-sky-500/40'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <Layers className="h-3.5 w-3.5" />
+              <span>三形态打样台</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('promo')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition whitespace-nowrap shrink-0 ${
                 activeTab === 'promo'
-                  ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/40'
+                  ? 'bg-zinc-800 text-emerald-300'
                   : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
@@ -214,9 +227,15 @@ const SimulatorApp: React.FC = () => {
           </div>
         </header>
 
-        {activeTab === 'simulator' ? (
+        {activeTab === 'stages' ? (
+          <StageArtStudio
+            initialBreed={petProfile.breed}
+            initialToy={chaseToy}
+            initialTheme={theme}
+          />
+        ) : activeTab === 'simulator' ? (
           <>
-            {/* Platform Switcher */}
+            {/* Platform Switcher & Live Feeding Summary */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="inline-flex rounded-xl border border-zinc-800 bg-zinc-950 p-1 text-xs">
                 <button
@@ -244,8 +263,53 @@ const SimulatorApp: React.FC = () => {
                 </button>
               </div>
 
-              <div className="font-mono text-xs text-zinc-400 tabular-nums">
-                {petProfile.petName} · 当前花色：{petDerived.breedMeta.name}
+              <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-zinc-400 tabular-nums">
+                {quickRenaming ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      setPetName(quickDraftName);
+                      setQuickRenaming(false);
+                    }}
+                    className="inline-flex items-center gap-1 font-sans"
+                  >
+                    <input
+                      type="text"
+                      maxLength={12}
+                      autoFocus
+                      value={quickDraftName}
+                      onChange={(e) => setQuickDraftName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') setQuickRenaming(false);
+                      }}
+                      placeholder="小煤球"
+                      className="w-28 rounded-md border border-emerald-500/50 bg-zinc-950 px-2 py-0.5 text-xs text-zinc-100 outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-2 py-0.5 text-[11px] font-medium text-zinc-950 hover:bg-emerald-400"
+                    >
+                      <Check className="h-3 w-3" />
+                      <span>保存</span>
+                    </button>
+                  </form>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuickDraftName(petProfile.petName);
+                      setQuickRenaming(true);
+                    }}
+                    title="点击给小猫取名"
+                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-sans text-zinc-200 transition hover:bg-zinc-800 hover:text-emerald-300"
+                  >
+                    <span>{petProfile.petName}</span>
+                    <Pencil className="h-3 w-3 opacity-60" />
+                  </button>
+                )}
+                <span>
+                  · {petDerived.breedMeta.name} · Lv.{petDerived.stage} {petDerived.stageMeta.title} · 今日投喂 {formatTokenCount(petDerived.activeTodayTokens)}
+                </span>
               </div>
             </div>
 
@@ -267,6 +331,8 @@ const SimulatorApp: React.FC = () => {
                 onTriggerStretchToSleep={triggerStretchToSleep}
                 onSelectToy={setChaseToy}
                 onSelectBreed={setPetBreed}
+                onSetPetName={setPetName}
+                onSetGrowthEnabled={setGrowthEnabled}
                 onToggleTheme={setTheme}
                 onToggleProcess={setWorkBuddyRunning}
                 onChangeConfig={updateWinConfig}
@@ -288,6 +354,8 @@ const SimulatorApp: React.FC = () => {
                 onTriggerStretchToSleep={triggerStretchToSleep}
                 onSelectToy={setChaseToy}
                 onSelectBreed={setPetBreed}
+                onSetPetName={setPetName}
+                onSetGrowthEnabled={setGrowthEnabled}
                 onToggleTheme={setTheme}
                 onToggleProcess={setWorkBuddyRunning}
               />
@@ -315,6 +383,7 @@ const SimulatorApp: React.FC = () => {
               onAppendJsonl={appendJsonlLine}
               onTriggerStretchToSit={triggerStretchToSit}
               onTriggerStretchToSleep={triggerStretchToSleep}
+              onFeedTokens={feedTokens}
               onOpenGrowthTab={() => setActiveTab('growth')}
             />
 
@@ -332,12 +401,9 @@ const SimulatorApp: React.FC = () => {
             onSetPetName={setPetName}
             onSetPetBreed={setPetBreed}
             onSetGrowthEnabled={setGrowthEnabled}
-            onSetWeightDirect={setWeightDirect}
-            onSimulateWorkBurn={simulateWorkBurn}
-            onSimulateSlacking={simulateSlacking}
-            onSimulateOfflineNight={simulateOfflineNight}
-            onResetWeight={resetPetWeight}
-            onImportJson={importPetProfileJson}
+            onSetTodayTokens={setTodayTokens}
+            onFeedTokens={feedTokens}
+            onResetTodayMidnight={resetTodayMidnight}
           />
         ) : activeTab === 'promo' ? (
           <PromoStudio

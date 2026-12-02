@@ -71,6 +71,16 @@ public sealed class TrayIconManager : IDisposable
         }
     }
 
+    public void UpdateTooltip(string text)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+        // WinForms NotifyIcon.Text enforces a 63-character limit on older shells
+        _notifyIcon.Text = text.Length <= 63 ? text : text[..62] + "…";
+    }
+
     /// <summary>
     /// 优先用仓库官方图标（与 exe / 任务栏同一份 ico），失败才退回旧的「精灵图现画」。
     /// </summary>

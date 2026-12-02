@@ -1,4 +1,4 @@
-# Cat on Duty v5.2.2 — macOS 菜单栏原生外壳 (`CatOnDuty.Mac`)
+# Cat on Duty v5.3.0 — macOS 菜单栏原生外壳 (`CatOnDuty.Mac`)
 
 与 Windows 11 桌面悬浮窗外壳（`windows/CatOnDuty.Win/`）共享同一份前端渲染与五态状态机内核（`dist/index.html?widget=1`），但尊重 macOS 原生体验：**小猫直接住在顶部菜单栏（`NSStatusItem`）里，不弹桌面悬浮窗，也没有 Dock 图标（`LSUIElement = true`）。**
 
@@ -7,21 +7,22 @@
 - **直接住在菜单栏 (`MenuBarCatView.swift`)**：
   - 将透明 `WKWebView`（`drawsBackground = false`，点击事件透传给原生 `NSStatusBarButton`）直接嵌入 `NSStatusItem.button`。
   - 加载同一份构建产物：`catonduty://app/index.html?widget=1&menubar=1&scale=1&theme=dark&toy=yarn&glass=0&sleepAfter=180`。
-  - 根据状态动态伸缩菜单栏宽度：追玩具工作时 `60–62pt`，伸懒腰 / 蹲坐 / 趴睡时自动收窄为 `42–46pt`。
+  - 根据状态与当前体型动态伸缩菜单栏宽度，完整展示 `@4x` 三形态精灵与新版玩具。
   - 自动监听菜单栏真实明暗外观（`effectiveAppearance`），壁纸或系统深浅色切换时小猫自动适配深/浅外观（也可在菜单中手动锁定）。
   - 启用 `userInitiatedAllowingIdleSystemSleep` 防止 macOS App Nap 暂停 60fps 动画，同时不影响系统正常休眠。
 - **三级 `dist/` 路径解析**（零硬编码路径）：
   1. 环境变量 `CAT_ON_DUTY_DIST`
   2. `.app` 内置 `Contents/Resources/dist`
   3. 从可执行文件与当前工作目录向上自动查找 `dist/index.html`
-- **专注成熟稳定的 WorkBuddy 信号采集 (`WorkBuddyMonitor.swift`)**：
-  - 通过 `NSWorkspace` + Darwin `proc_listallpids`/`proc_pidpath` 检测主 `WorkBuddy` 进程（排除 `workbuddy-cua` / `workbuddy-cu`），非锁定只读尾部 64KB `~/.workbuddy/projects/*/*.jsonl` 解析 `tailType`。
-- **v5.2.2 品种花色、5 款玩具与档案持久化 (`PetProfileStore.swift`)**：
+- **v5.3.0 全天 Token 扫描 + 00:00 自动重置 (`WorkBuddyMonitor.swift`)**：
+  - 通过 `NSWorkspace` + Darwin `proc_listallpids`/`proc_pidpath` 检测主 `WorkBuddy` 进程（排除 `workbuddy-cua` / `workbuddy-cu`）。
+  - 启动时全量扫描当日修改过的 `~/.workbuddy/projects/*/*.jsonl` 并按 `message.id` / `requestId` 去重累加当日总 Token（含输入、输出与缓存），随后以 O(delta) 字节偏移量增量轮询；跨过本地凌晨 00:00 自动归零重置回 Lv.1 小奶猫。
+- **v5.3.0 三形态成长、3 款定稿花色与档案持久化 (`PetProfileStore.swift`)**：
   - 前端作为唯一渲染与档案引擎，macOS 外壳将 `petProfileSync` 原子落盘至 `~/Library/Application Support/CatOnDuty/pet-profile.json`，并在启动首次 `ready` 时回放恢复。
-  - 菜单栏下拉菜单提供「品种花色」（经典剪影 / 奶牛猫 / 大橘 / 三花）与「追逐玩具」（毛线球 / 小鱼干 / 蝴蝶 / 激光绿点 / 纸飞机）快捷切换。
+  - 菜单栏下拉菜单实时显示当前体型（`Lv.1 小奶猫 / Lv.2 标准成年猫 / Lv.3 糯米大猫球`）与今日投喂 Token，提供「品种花色」（经典剪影 / 奶牛猫 / 三花）、「每日成长变形（Token 喂食）」开关与「追逐玩具」（毛线球 / 小鱼干 / 蝴蝶 / 激光绿点 / 纸飞机）快捷切换。
 - **与 Windows 端 100% 统一的双向协议**：
   - URL 查询参数用 `sleepAfter`，运行时回推 `config` 消息用 `sleepAfterSec`。
-  - 宿主 → 页面：`signal` / `config` / `petProfile` / `petAction` / `triggerStretch`。
+  - 宿主 → 页面：`signal`（含 `todayTotalTokens` 与 `todayDate`）/ `config` / `petProfile` / `petAction` / `triggerStretch`。
   - 页面 → 宿主：`ready` / `state` / `petProfileSync`（经 `window.webkit.messageHandlers.catOnDuty`）。
 
 ## 一键构建与安装

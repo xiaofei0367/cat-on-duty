@@ -5,6 +5,7 @@ import {
   Lock,
   Moon,
   MoreHorizontal,
+  Pencil,
   RotateCcw,
   Sun,
   Unlock,
@@ -27,7 +28,7 @@ import {
 } from '../types/catOnDuty';
 import { AnimationClock } from '../hooks/useCatStateMachine';
 import { loadSpriteBank } from '../engine/catRenderer';
-import { PET_BREEDS } from '../engine/petGrowthEngine';
+import { formatTokenCount, PET_BREEDS } from '../engine/petGrowthEngine';
 import { generateMenuBarGif } from '../engine/menuBarPromoRenderer';
 import { CatLampCanvas } from './CatLampCanvas';
 
@@ -47,6 +48,8 @@ interface Win11WidgetSimulatorProps {
   onTriggerStretchToSleep: () => void;
   onSelectToy: (toy: ToyType) => void;
   onSelectBreed: (breed: PetBreedId) => void;
+  onSetPetName: (name: string) => void;
+  onSetGrowthEnabled: (enabled: boolean) => void;
   onToggleTheme: (theme: MenuBarTheme) => void;
   onToggleProcess: (running: boolean) => void;
   onChangeConfig: (next: Partial<WinWidgetConfig>) => void;
@@ -73,6 +76,8 @@ export const Win11WidgetSimulator: React.FC<Win11WidgetSimulatorProps> = ({
   onTriggerStretchToSleep,
   onSelectToy,
   onSelectBreed,
+  onSetPetName,
+  onSetGrowthEnabled,
   onToggleTheme,
   onToggleProcess,
   onChangeConfig,
@@ -87,6 +92,8 @@ export const Win11WidgetSimulator: React.FC<Win11WidgetSimulatorProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [draftName, setDraftName] = useState(petProfile.petName);
   const [exportingGif, setExportingGif] = useState(false);
   const [clockText, setClockText] = useState(() =>
     new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
@@ -285,7 +292,12 @@ export const Win11WidgetSimulator: React.FC<Win11WidgetSimulatorProps> = ({
   const menuAlignRight = activePos.x + widgetSize.w / 2 > stageSize.w * 0.58;
   const menuOpenUpward = activePos.y > desktopH * 0.55;
   const toyLabel = getToyMeta(chaseToy).name;
-  const tooltip = `Cat on Duty (Windows 11) — 奔跑追${toyLabel}=干活中, 伸懒腰坐下守${toyLabel}=已完成, 久闲趴睡=休息中`;
+  const tooltip = `${petProfile.petName} · ${petDerived.breedMeta.name} · Lv.${petDerived.stage} ${petDerived.stageMeta.title} — 奔跑追${toyLabel}=干活中`;
+
+  const commitRename = () => {
+    onSetPetName(draftName);
+    setRenaming(false);
+  };
 
   return (
     <div className="space-y-3">
@@ -523,16 +535,85 @@ export const Win11WidgetSimulator: React.FC<Win11WidgetSimulatorProps> = ({
                   : 'border-slate-900/12 bg-white/95 text-slate-900'
               }`}
             >
-              <div className="px-2.5 py-1.5 text-[11px] font-medium opacity-70">
+              <div className="px-2.5 py-1.5 text-[11px] font-medium opacity-80">
                 <div>Cat on Duty v{APP_VERSION} · Windows 11</div>
-                <div className="mt-0.5 text-[10px] opacity-85">
-                  {petProfile.petName} · {petDerived.breedMeta.name}
+                <div className="mt-0.5 text-[10px] opacity-90">
+                  {petProfile.petName} · {petDerived.breedMeta.name} · Lv.{petDerived.stage} {petDerived.stageMeta.title}
+                </div>
+                <div className="mt-0.5 font-mono text-[10px] tabular-nums opacity-75">
+                  今日投喂 {formatTokenCount(petDerived.activeTodayTokens)} · 00:00 重置
                 </div>
               </div>
               <div className={`my-1 h-px ${isDark ? 'bg-white/10' : 'bg-slate-200'}`} />
 
+              {renaming ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    commitRename();
+                  }}
+                  className="flex items-center gap-1 px-1.5 py-1"
+                >
+                  <input
+                    type="text"
+                    maxLength={12}
+                    autoFocus
+                    value={draftName}
+                    onChange={(e) => setDraftName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') setRenaming(false);
+                    }}
+                    placeholder="小煤球"
+                    className={`min-w-0 flex-1 rounded-md border px-2 py-1 text-xs outline-none ${
+                      isDark
+                        ? 'border-white/15 bg-zinc-900 text-zinc-100 focus:border-emerald-500'
+                        : 'border-slate-300 bg-white text-slate-900 focus:border-emerald-500'
+                    }`}
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-md bg-emerald-500 px-2 py-1 text-[11px] font-medium text-zinc-950 hover:bg-emerald-400 shrink-0"
+                  >
+                    保存
+                  </button>
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftName(petProfile.petName);
+                    setRenaming(true);
+                  }}
+                  className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left transition ${
+                    isDark ? 'hover:bg-white/10' : 'hover:bg-slate-900/6'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Pencil className="h-3 w-3 opacity-75" />
+                    <span>给小猫取名…</span>
+                  </span>
+                  <span className="max-w-[78px] truncate text-[10px] opacity-70">
+                    {petProfile.petName}
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => onSetGrowthEnabled(!petProfile.growthEnabled)}
+                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left transition ${
+                  isDark ? 'hover:bg-white/10' : 'hover:bg-slate-900/6'
+                }`}
+              >
+                <span>每日成长变形</span>
+                <span className="font-mono text-[10px] opacity-75">
+                  {petProfile.growthEnabled ? '开启' : '锁定 Lv.2'}
+                </span>
+              </button>
+              <div className={`my-1 h-px ${isDark ? 'bg-white/10' : 'bg-slate-200'}`} />
+
               <div className="px-2.5 py-1">
-                <div className="mb-1 text-[10px] opacity-60">品种花色</div>
+                <div className="mb-1 text-[10px] opacity-60">品种花色（3 款）</div>
                 <div className="flex flex-wrap gap-1">
                   {PET_BREEDS.map((b) => (
                     <button
