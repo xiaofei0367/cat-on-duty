@@ -23,4 +23,5 @@ windows/out/
 
 # 本地打包临时
 _tmp/
+publish/
 *.zip.tmp
