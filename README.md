@@ -1,19 +1,19 @@
-# Cat on Duty v5.3.0
+# Cat on Duty v5.3.1
 
-> **WorkBuddy 桌面小猫状态灯 — 统一 Web/Canvas `@4x` 渲染内核 + Windows 11 WebView2 桌面悬浮挂件 / macOS 菜单栏常驻小猫。新增「每日 Token 喂食成长」系统（`<20M` 小奶猫 → `20~100M` 标准成年猫 → `≥100M` 糯米大猫球，每天 00:00 自动重置）、3 款 `@4x` 定稿花色与新版比例自适应追逐玩具。**
+> **WorkBuddy 桌面小猫状态灯 — 统一 Web/Canvas `@4x` 渲染内核 + Windows 11 WebView2 桌面悬浮挂件 / macOS 菜单栏常驻小猫。支持「每日 Token 自动长胖」与「手动档随时切三形态」（`<20M` 小奶猫 → `20~100M` 标准成年猫 → `≥100M` 糯米大猫球，每天 00:00 自动重置）、3 款 `@4x` 定稿花色、自定义取名与新版比例自适应追逐玩具。**
 
 ![States preview](docs/states_preview.png)
 
 > 📋 完整版本更新记录请查看 [`CHANGELOG.md`](./CHANGELOG.md)。
 
-## 1. v5.3.0 核心特性（每日 Token 投喂变形 · 3 款 `@4x` 花色 · 5 款追逐玩具）
+## 1. v5.3.1 核心特性（自动养成 + 手动切形态 · 3 款 `@4x` 花色 · 5 款追逐玩具）
 
-- **每日 Token 投喂成长（「Token = 猫粮」）**：
-  - 将当日 AI 会话总 Token（含输入、输出与缓存）直接作为小猫的今日食量，越用越胖：
+- **每日 Token 投喂成长 + 手动档双模式**：
+  - **自动养成（默认）**：将当日 AI 会话总 Token（含输入、输出与缓存）直接作为小猫的今日食量，越用越胖：
     - `< 20M`：**Lv.1 小奶猫**（大头短腿、蹦跳追玩具）
     - `20M ~ 100M`：**Lv.2 标准成年猫**（标准体型、疾驰追玩具）
     - `≥ 100M`：**Lv.3 糯米大猫球**（圆滚滚大猫球、迈小短腿扭屁股追玩具）
-  - **每天凌晨 00:00 自然日自动重置**回 Lv.1 小奶猫，适配 24 小时不关机的 AI Agent 挂机场景；同时保留菜单栏/右键「每日成长变形」开关（关闭时锁定为 Lv.2 标准成年猫）。
+  - **手动档随时切换**：可在菜单栏/右键「体型形态」子菜单或 Web 面板中随时切换并固定 **Lv.1 小奶猫 / Lv.2 标准成年猫 / Lv.3 糯米大猫球**，也可一键切回「自动养成」（手动档期间后台仍会持续记录今日 Token 并在每日凌晨 00:00 自动重置）。
   - **重启自动恢复当日体型**：启动时自动全量扫描 `~/.workbuddy/projects/*/*.jsonl` 中当日修改的日志并按 `message.id` / `requestId` 去重累加当日总 Token，再以 O(delta) 字节偏移量增量轮询。
 - **3 款 `@4x` 定稿花色 & 自定义昵称**：
   - 支持自定义小猫昵称（默认「小煤球」，最多 12 字）与 **3 款正式 `@4x` 花色**：**经典剪影、奶牛猫、三花**（大橘暂时下线，旧存档自动平滑兼容至经典剪影）。
@@ -69,13 +69,16 @@ https://catonduty.local/index.html?widget=1&scale=1.5&theme=dark&toy=yarn&glass=
   "payload": {
     "petName": "小煤球",
     "breed": "calico",
-    "growthEnabled": true
+    "growthEnabled": true,
+    "manualStage": 2
   }
 }
 
-// 3. 原生菜单快捷切换品种花色 / 每日成长开关
+// 3. 原生菜单快捷切换品种花色 / 取名 / 体型形态（自动养成或手动 Lv.1~3）
 { "type": "petAction", "action": "setBreed", "value": "calico" }
-{ "type": "petAction", "action": "setGrowthEnabled", "value": true }
+{ "type": "petAction", "action": "setName", "value": "小煤球" }
+{ "type": "petAction", "action": "setStageMode", "value": "auto" }
+{ "type": "petAction", "action": "setStageMode", "value": 3 }
 
 // 4. 更新托盘/右键菜单配置（深浅主题、5 款玩具、倍率、毛玻璃底、久闲入睡时长）
 {
@@ -95,7 +98,7 @@ https://catonduty.local/index.html?widget=1&scale=1.5&theme=dark&toy=yarn&glass=
 
 ### 页面 → 宿主（`window.chrome.webview.postMessage` / `window.webkit.messageHandlers.catOnDuty`）
 
-- `{ "type": "ready", "version": "5.3.0" }`：前端挂载完成（仅首次挂载发送一次），可立即下发 `petProfile` 与初始信号。
+- `{ "type": "ready", "version": "5.3.1" }`：前端挂载完成（仅首次挂载发送一次），可立即下发 `petProfile` 与初始信号。
 - `{ "type": "state", "state": "busy", "width": 121, "height": 48 }`：状态与建议窗口尺寸变化。
 - `{ "type": "petProfileSync", "payload": PetProfileState }`：节流同步最新花色、昵称与当日投喂档案，供原生外壳原子落盘。
 - `{ "type": "dragStart" }`：左键按下挂件，宿主调用 Win32 `ReleaseCapture` + `WM_NCLBUTTONDOWN(HTCAPTION)` 实现拖窗与边缘吸附。
@@ -103,7 +106,7 @@ https://catonduty.local/index.html?widget=1&scale=1.5&theme=dark&toy=yarn&glass=
 
 ## 4. macOS 菜单栏原生外壳 (`macos/CatOnDuty.Mac/`)
 
-macOS 版与 Windows 端共享同一份 `dist/` 渲染内核，小猫直接住在顶部菜单栏（`NSStatusItem` + 透明 `WKWebView`，无 Dock 图标 `LSUIElement = true`），自动适配菜单栏深浅外观与动态宽度，并在菜单栏下拉菜单实时展示当前体型、今日投喂 Token，提供**品种花色**、**每日成长变形开关**与**5 款追逐玩具**快捷切换。
+macOS 版与 Windows 端共享同一份 `dist/` 渲染内核，小猫直接住在顶部菜单栏（`NSStatusItem` + 透明 `WKWebView`，无 Dock 图标 `LSUIElement = true`），自动适配菜单栏深浅外观与动态宽度，并在菜单栏下拉菜单实时展示当前体型、今日投喂 Token，提供**品种花色**、**给小猫取名**、**体型形态（自动养成 / 手动 Lv.1~3）**与**5 款追逐玩具**快捷切换。
 
 ```bash
 bash macos/build_mac.sh --build-web

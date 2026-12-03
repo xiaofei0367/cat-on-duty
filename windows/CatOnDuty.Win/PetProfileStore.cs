@@ -13,12 +13,13 @@ public sealed class PetProfileSummary
     public string PetName { get; set; } = "小煤球";
     public string Breed { get; set; } = "classic";
     public bool GrowthEnabled { get; set; } = true;
+    public int ManualStage { get; set; } = 2;
     public long TodayTokens { get; set; }
     public long TotalTokensAllTime { get; set; }
     public string TodayDate { get; set; } = SignalMonitor.FormatLocalDate(DateTime.Now);
 
     public int Stage => !GrowthEnabled
-        ? 2
+        ? ManualStage
         : TodayTokens < Stage2ThresholdTokens
             ? 1
             : TodayTokens < Stage3ThresholdTokens
@@ -47,6 +48,7 @@ public sealed class PetProfileSummary
             PetName = PetName,
             Breed = Breed,
             GrowthEnabled = GrowthEnabled,
+            ManualStage = ManualStage,
             TodayTokens = safeTokens,
             TotalTokensAllTime = Math.Max(TotalTokensAllTime, safeTokens),
             TodayDate = todayDate
@@ -55,14 +57,15 @@ public sealed class PetProfileSummary
 
     public string FormatMenuHeader()
     {
-        return $"{PetName} · {BreedDisplayName} · Lv.{Stage} {StageTitle}";
+        string modeSuffix = GrowthEnabled ? "" : "（手动档）";
+        return $"{PetName} · {BreedDisplayName} · Lv.{Stage} {StageTitle}{modeSuffix}";
     }
 
     public string FormatTokenLine()
     {
         if (!GrowthEnabled)
         {
-            return $"今日投喂 {FormatTokens(TodayTokens)} · 变形已锁定（标准成年猫）";
+            return $"手动固定 Lv.{Stage} {StageTitle}（今日已用 {FormatTokens(TodayTokens)}）";
         }
 
         string targetHint = TodayTokens < Stage2ThresholdTokens
@@ -234,6 +237,11 @@ public sealed class PetProfileStore
             && (geProp.ValueKind == JsonValueKind.True || geProp.ValueKind == JsonValueKind.False))
         {
             s.GrowthEnabled = geProp.GetBoolean();
+        }
+
+        if (TryGetLong(obj, "manualStage", out var rawManual) && rawManual is >= 1 and <= 3)
+        {
+            s.ManualStage = (int)rawManual;
         }
 
         string storedDate = todayKey;

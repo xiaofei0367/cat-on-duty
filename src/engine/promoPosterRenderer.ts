@@ -11,7 +11,7 @@ import {
   V6AtlasBank,
   v6CanvasWidth,
 } from './v6AtlasRenderer';
-import { getBreedMeta, PET_BREEDS } from './petGrowthEngine';
+import { getBreedMeta, getStageMeta, PET_BREEDS } from './petGrowthEngine';
 
 export type PosterFormatId = 'adopt' | 'xhs' | 'wide' | 'square';
 
@@ -29,7 +29,7 @@ export const POSTER_SPECS: readonly PosterSpec[] = [
   {
     id: 'adopt',
     title: '桌面打工猫推荐卡 · 发给 WorkBuddy (3:4)',
-    subtitle: '展示三款定稿花色与每日喂食变形亮点，底部附 WorkBuddy 口令与仓库地址',
+    subtitle: '展示三款花色 + 自动养成 / 手动档随时切三形态，底部附 WorkBuddy 口令与仓库地址',
     width: 900,
     height: 1200,
     aspectClass: 'aspect-[3/4]',
@@ -38,7 +38,7 @@ export const POSTER_SPECS: readonly PosterSpec[] = [
   {
     id: 'xhs',
     title: '小红书 / 竖屏封面 (3:4)',
-    subtitle: '适合小红书、抖音图文、朋友圈长图 · 含三花色全家福与四态展示',
+    subtitle: '适合小红书、抖音图文、朋友圈长图 · 支持按所选体型实时切换四态展示',
     width: 900,
     height: 1200,
     aspectClass: 'aspect-[3/4]',
@@ -47,7 +47,7 @@ export const POSTER_SPECS: readonly PosterSpec[] = [
   {
     id: 'wide',
     title: '横版宣传头图 (16:9)',
-    subtitle: '适合 B站封面、X / Twitter、GitHub README、掘金封面',
+    subtitle: '适合 B站封面、X / Twitter、GitHub README、掘金封面 · 自动养成 + 手动档双模式',
     width: 1600,
     height: 900,
     aspectClass: 'aspect-[16/9]',
@@ -56,7 +56,7 @@ export const POSTER_SPECS: readonly PosterSpec[] = [
   {
     id: 'square',
     title: '正方形三形态进化卡片 (1:1)',
-    subtitle: '适合即刻、微信配图、Product Hunt 缩略图 · 2×2 展示三花色与大猫球进化',
+    subtitle: '适合即刻、微信配图、Product Hunt 缩略图 · 2×2 展示三花色与大猫球三形态',
     width: 1080,
     height: 1080,
     aspectClass: 'aspect-square',
@@ -68,6 +68,7 @@ export interface PosterRenderOptions {
   theme: MenuBarTheme;
   toy: ToyType;
   featuredBreed: PetBreedId;
+  featuredStage?: PetStage;
   petName: string;
 }
 
@@ -216,6 +217,8 @@ function renderXhsPoster(
   const isDark = opts.theme === 'dark';
   const toyWord = getToyMeta(opts.toy).name;
   const breedMeta = getBreedMeta(opts.featuredBreed);
+  const featuredStage: PetStage = opts.featuredStage ?? 1;
+  const stageMeta = getStageMeta(featuredStage);
 
   drawStudioBackdrop(ctx, W, H, isDark);
 
@@ -296,7 +299,15 @@ function renderXhsPoster(
   ctx.font = '500 17px ui-monospace, SFMono-Regular, monospace';
   ctx.fillText('21:55', barX + barW - 20, barY + 33);
 
-  const miniRun = renderSpriteTile(bank, 'busy', opts.featuredBreed, isDark, opts.toy, 1.5);
+  const miniRun = renderSpriteTile(
+    bank,
+    'busy',
+    opts.featuredBreed,
+    isDark,
+    opts.toy,
+    1.5,
+    featuredStage
+  );
   ctx.drawImage(
     miniRun,
     barX + barW - 96 - miniRun.width,
@@ -304,14 +315,22 @@ function renderXhsPoster(
   );
 
   // Featured large running cat right below the menu bar
-  const bigRun = renderSpriteTile(bank, 'busy', opts.featuredBreed, isDark, opts.toy, 5.2);
+  const bigRun = renderSpriteTile(
+    bank,
+    'busy',
+    opts.featuredBreed,
+    isDark,
+    opts.toy,
+    5.2,
+    featuredStage
+  );
   drawSpriteCentered(ctx, bigRun, pad + 30, barY + barH + 18, W - pad * 2 - 60, 118);
 
   ctx.textAlign = 'center';
   ctx.fillStyle = isDark ? '#38bdf8' : '#0284c7';
   ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
   ctx.fillText(
-    `正在干活中 · ${breedMeta.name}「${opts.petName}」全速追${toyWord}`,
+    `正在干活中 · ${breedMeta.name}「${opts.petName}」Lv.${featuredStage} ${stageMeta.title} · 追${toyWord}`,
     W / 2,
     heroY + heroH - 22
   );
@@ -344,7 +363,15 @@ function renderXhsPoster(
     ctx.fill();
     ctx.stroke();
 
-    const sp = renderSpriteTile(bank, p.kind, opts.featuredBreed, isDark, opts.toy, 3.0);
+    const sp = renderSpriteTile(
+      bank,
+      p.kind,
+      opts.featuredBreed,
+      isDark,
+      opts.toy,
+      3.0,
+      featuredStage
+    );
     drawSpriteCentered(ctx, sp, px + 8, py + 14, poseW - 16, 86);
 
     ctx.fillStyle = p.accent;
@@ -359,12 +386,12 @@ function renderXhsPoster(
     ctx.restore();
   });
 
-  // Section: 3 Approved v5.3 Breeds Showcase
+  // Section: 3 Approved Breeds Showcase
   const breedSectionY = 812;
   ctx.textAlign = 'left';
   ctx.fillStyle = textPrimary;
   ctx.font = '700 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('v5.3 三款定稿 @4x 花色 · 每日喂食三形态进化', pad, breedSectionY);
+  ctx.fillText(`v${APP_VERSION} 三款 @4x 花色 · 自动养成 / 手动档随时切三形态`, pad, breedSectionY);
 
   const breedCardY = breedSectionY + 22;
   const breedCardW = (W - pad * 2 - gap * (PET_BREEDS.length - 1)) / PET_BREEDS.length;
@@ -390,7 +417,7 @@ function renderXhsPoster(
     roundRect(ctx, bx + 14, breedCardY + 16, breedCardW - 28, 122, 12);
     ctx.fill();
 
-    const sp = renderSpriteTile(bank, 'idle', b.id, isDark, opts.toy, 3.8);
+    const sp = renderSpriteTile(bank, 'idle', b.id, isDark, opts.toy, 3.8, featuredStage);
     drawSpriteCentered(ctx, sp, bx + 14, breedCardY + 16, breedCardW - 28, 122);
 
     ctx.textAlign = 'center';
@@ -421,7 +448,7 @@ function renderXhsPoster(
   ctx.textAlign = 'left';
   ctx.fillStyle = textMuted;
   ctx.font = '500 17px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('零 CPU 误判 · 支持自定义起名 · 双端原生轻量常驻', pad, footerY);
+  ctx.fillText('零 CPU 误判 · 自动养成 / 手动档双模式 · 自定义起名', pad, footerY);
 
   ctx.textAlign = 'right';
   ctx.fillStyle = isDark ? '#34d399' : '#059669';
@@ -438,6 +465,8 @@ function renderWidePoster(
   const H = 900;
   const isDark = opts.theme === 'dark';
   const toyWord = getToyMeta(opts.toy).name;
+  const featuredStage: PetStage = opts.featuredStage ?? 1;
+  const stageMeta = getStageMeta(featuredStage);
 
   drawStudioBackdrop(ctx, W, H, isDark);
 
@@ -478,17 +507,17 @@ function renderWidePoster(
   const features = [
     {
       accent: '#34d399',
-      title: '三款 @4x 精修花色 + 三形态进化',
-      desc: '经典剪影 · 奶牛猫 · 三花，每天吃 Token 从小奶猫长成大猫球',
+      title: '自动养成 + 手动档随时切三形态',
+      desc: '吃 Token 每天从小奶猫长成大猫球，也可随时手动定格任意体型',
     },
     {
       accent: '#38bdf8',
-      title: '60fps 丝滑伸懒腰',
-      desc: `干活追${toyWord}，完工伸懒腰坐下守球，久闲伸懒腰趴睡打盹`,
+      title: '三款 @4x 精修花色 · 丝滑伸懒腰',
+      desc: `经典剪影 · 奶牛猫 · 三花，干活追${toyWord}、完工伸懒腰、久闲打盹`,
     },
     {
       accent: '#f59e0b',
-      title: '零 CPU 误判 · 自定义起名',
+      title: '零 CPU 误判 · 三端自定义起名',
       desc: `直读 WorkBuddy 会话日志尾部，给你的小猫取名「${opts.petName}」`,
     },
   ];
@@ -550,7 +579,15 @@ function renderWidePoster(
   ctx.font = '500 18px ui-monospace, SFMono-Regular, monospace';
   ctx.fillText('21:55', rightX + rightW - 24, barY + 41);
 
-  const barCat = renderSpriteTile(bank, 'busy', opts.featuredBreed, isDark, opts.toy, 1.75);
+  const barCat = renderSpriteTile(
+    bank,
+    'busy',
+    opts.featuredBreed,
+    isDark,
+    opts.toy,
+    1.75,
+    featuredStage
+  );
   ctx.drawImage(
     barCat,
     rightX + rightW - 108 - barCat.width,
@@ -598,7 +635,7 @@ function renderWidePoster(
     ctx.fill();
     ctx.stroke();
 
-    const sp = renderSpriteTile(bank, 'idle', b.id, isDark, opts.toy, 4.0);
+    const sp = renderSpriteTile(bank, 'idle', b.id, isDark, opts.toy, 4.0, featuredStage);
     drawSpriteCentered(ctx, sp, tx + 10, tileY + 18, tileW - 20, 138);
 
     ctx.textAlign = 'center';
@@ -632,7 +669,7 @@ function renderWidePoster(
   ctx.fillStyle = textPrimary;
   ctx.font = '700 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
   ctx.fillText(
-    `四态丝滑状态灯 · 当前演示：${getBreedMeta(opts.featuredBreed).name}`,
+    `四态丝滑状态灯 · 当前演示：${getBreedMeta(opts.featuredBreed).name}（Lv.${featuredStage} ${stageMeta.title}）`,
     rightX + 28,
     flowY + 44
   );
@@ -656,7 +693,15 @@ function renderWidePoster(
     ctx.fill();
     ctx.stroke();
 
-    const sp = renderSpriteTile(bank, st.kind, opts.featuredBreed, isDark, opts.toy, 3.3);
+    const sp = renderSpriteTile(
+      bank,
+      st.kind,
+      opts.featuredBreed,
+      isDark,
+      opts.toy,
+      3.3,
+      featuredStage
+    );
     drawSpriteCentered(ctx, sp, sx + 8, stY + 14, stW - 16, 102);
 
     ctx.textAlign = 'center';
@@ -680,6 +725,8 @@ function renderSquarePoster(
   const H = 1080;
   const isDark = opts.theme === 'dark';
   const toyWord = getToyMeta(opts.toy).name;
+  const featuredStage: PetStage = opts.featuredStage ?? 1;
+  const stageMeta = getStageMeta(featuredStage);
 
   drawStudioBackdrop(ctx, W, H, isDark);
 
@@ -697,14 +744,19 @@ function renderSquarePoster(
 
   ctx.fillStyle = textPrimary;
   ctx.font = '800 50px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('每日喂食三形态 · 桌面打工猫', pad, 146);
+  ctx.fillText(`Lv.${featuredStage} ${stageMeta.title} · 桌面打工猫`, pad, 146);
 
   ctx.textAlign = 'right';
   ctx.fillStyle = textMuted;
   ctx.font = '600 18px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('00:00 重置 · 20M / 100M 进化', W - pad, 82);
+  ctx.fillText('自动养成 · 手动档随时切三形态', W - pad, 82);
 
-  // 2x2 Grid showcasing finalized breeds & 3 growth stages
+  // 2x2 Grid leading with featured breed (default Calico) in featuredStage (default Lv.1 Kitten)
+  const heroBreed = opts.featuredBreed;
+  const otherBreeds = PET_BREEDS.map((b) => b.id).filter((id) => id !== heroBreed);
+  const secondaryA: PetBreedId = otherBreeds[0] ?? 'tuxedo';
+  const secondaryB: PetBreedId = otherBreeds[1] ?? 'classic';
+
   const cards: {
     breed: PetBreedId;
     stage: PetStage;
@@ -712,10 +764,34 @@ function renderSquarePoster(
     poseTitle: string;
     accent: string;
   }[] = [
-    { breed: 'classic', stage: 1, pose: 'busy', poseTitle: `Lv.1 小奶猫 · 蹦跳追${toyWord}`, accent: '#38bdf8' },
-    { breed: 'tuxedo', stage: 2, pose: 'stretch', poseTitle: 'Lv.2 标准成年猫 · 丝滑伸懒腰', accent: '#34d399' },
-    { breed: 'calico', stage: 2, pose: 'idle', poseTitle: 'Lv.2 三花 · 蹲坐眨眼待命', accent: '#22c55e' },
-    { breed: 'calico', stage: 3, pose: 'sleep', poseTitle: 'Lv.3 糯米大猫球 · 吃饱打盹', accent: '#f59e0b' },
+    {
+      breed: heroBreed,
+      stage: featuredStage,
+      pose: 'busy',
+      poseTitle: `Lv.${featuredStage} ${stageMeta.title} · 蹦跳追${toyWord}`,
+      accent: '#38bdf8',
+    },
+    {
+      breed: heroBreed,
+      stage: featuredStage,
+      pose: 'stretch',
+      poseTitle: `Lv.${featuredStage} ${stageMeta.title} · 丝滑伸懒腰`,
+      accent: '#34d399',
+    },
+    {
+      breed: secondaryA,
+      stage: featuredStage,
+      pose: 'idle',
+      poseTitle: `Lv.${featuredStage} ${stageMeta.title} · 蹲坐眨眼待命`,
+      accent: '#22c55e',
+    },
+    {
+      breed: secondaryB,
+      stage: featuredStage,
+      pose: 'sleep',
+      poseTitle: `Lv.${featuredStage} ${stageMeta.title} · 久闲蜷身打盹`,
+      accent: '#f59e0b',
+    },
   ];
 
   const gridTop = 186;
@@ -777,7 +853,7 @@ function renderSquarePoster(
   ctx.textAlign = 'left';
   ctx.fillStyle = textMuted;
   ctx.font = '600 18px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('macOS 原生菜单栏  ·  Windows 11 悬浮挂件  ·  自定义起名', pad, footY);
+  ctx.fillText('macOS 菜单栏  ·  Win11 悬浮挂件  ·  手动档随时切  ·  自定义起名', pad, footY);
 
   ctx.textAlign = 'right';
   ctx.fillStyle = isDark ? '#34d399' : '#059669';
@@ -834,7 +910,7 @@ function renderAdoptGuidePoster(
 
   ctx.fillStyle = textMuted;
   ctx.font = '500 21px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('每天从小奶猫开始，用得越多吃得越圆，凌晨 0 点重置开启新一天', pad, 264);
+  ctx.fillText('既能每天吃 Token 自动长胖，也能开手动档随时切三形态，还能给它取名字', pad, 264);
 
   // 3. Three-Breed Lineup Strip
   const breedGap = 16;
@@ -861,7 +937,7 @@ function renderAdoptGuidePoster(
     roundRect(ctx, bx + 12, breedY + 12, breedW - 24, 98, 12);
     ctx.fill();
 
-    const sp = renderSpriteTile(bank, 'idle', b.id, isDark, opts.toy, 3.5, 2);
+    const sp = renderSpriteTile(bank, 'idle', b.id, isDark, opts.toy, 3.5, 1);
     drawSpriteCentered(ctx, sp, bx + 12, breedY + 12, breedW - 24, 98);
 
     ctx.textAlign = 'center';
@@ -884,7 +960,7 @@ function renderAdoptGuidePoster(
   ctx.fillStyle = textMuted;
   ctx.font = '500 16px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
   ctx.fillText(
-    '三款 @4x 精修花色随心切 · 5 款新版追逐玩具 · macOS & Windows 11 双端可用',
+    '三款 @4x 精修花色随心切 · 5 款追逐玩具 · 自动养成 / 手动档随时切换 · 自定义起名',
     W / 2,
     494
   );
@@ -893,7 +969,7 @@ function renderAdoptGuidePoster(
   ctx.textAlign = 'left';
   ctx.fillStyle = textPrimary;
   ctx.font = '700 19px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('Token 就是猫粮 · 每日三形态进化（凌晨 0:00 重置）：', pad, 538);
+  ctx.fillText('三形态随心玩 · 吃 Token 每日长胖，也能手动档随时切：', pad, 538);
 
   const rhythmCards: {
     stage: PetStage;

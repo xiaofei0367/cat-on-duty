@@ -9,6 +9,7 @@ import {
   normalizeToy,
   PetBreedId,
   PetProfileState,
+  PetStage,
   SleepAfterSec,
   STRETCH_DURATION_SEC,
   StretchMode,
@@ -27,6 +28,7 @@ import {
   resetTodayFeeding,
   sanitizeBreed,
   sanitizePetName,
+  sanitizeStage,
   saveLocalPetProfile,
   stageForTokens,
   stepPetActivityTick,
@@ -56,7 +58,13 @@ export interface HostConfigPayload {
 }
 
 export interface HostPetActionPayload {
-  action: 'setBreed' | 'setName' | 'setGrowthEnabled' | 'resetTodayTokens' | 'resetWeight';
+  action:
+    | 'setBreed'
+    | 'setName'
+    | 'setGrowthEnabled'
+    | 'setStageMode'
+    | 'resetTodayTokens'
+    | 'resetWeight';
   value?: unknown;
 }
 
@@ -214,12 +222,15 @@ export const DesktopWidgetView: React.FC = () => {
         const next = updater(prev);
         if (next === prev && !forceSync) return prev;
         petProfileRef.current = next;
-        const stageChanged = stageForTokens(prev.todayTokens) !== stageForTokens(next.todayTokens);
+        const prevStage = prev.growthEnabled ? stageForTokens(prev.todayTokens) : prev.manualStage;
+        const nextStage = next.growthEnabled ? stageForTokens(next.todayTokens) : next.manualStage;
+        const stageChanged = prevStage !== nextStage;
         const dayChanged = prev.todayDate !== next.todayDate;
         const metaChanged =
           prev.breed !== next.breed ||
           prev.petName !== next.petName ||
-          prev.growthEnabled !== next.growthEnabled;
+          prev.growthEnabled !== next.growthEnabled ||
+          prev.manualStage !== next.manualStage;
         syncProfileToHost(next, forceSync || stageChanged || dayChanged || metaChanged);
         return next;
       });
@@ -358,6 +369,27 @@ export const DesktopWidgetView: React.FC = () => {
           (prev) => ({ ...prev, growthEnabled: enabled, lastUpdatedAt: now }),
           true
         );
+      } else if (cmd.action === 'setStageMode') {
+        if (cmd.value === 'auto') {
+          commitPetProfile(
+            (prev) => ({ ...prev, growthEnabled: true, lastUpdatedAt: now }),
+            true
+          );
+        } else {
+          const manualStage = sanitizeStage(cmd.value);
+          commitPetProfile((prev) => {
+            const unlocked = prev.unlockedStages.includes(manualStage)
+              ? prev.unlockedStages
+              : ([...prev.unlockedStages, manualStage].sort((a, b) => a - b) as PetStage[]);
+            return {
+              ...prev,
+              growthEnabled: false,
+              manualStage,
+              unlockedStages: unlocked,
+              lastUpdatedAt: now,
+            };
+          }, true);
+        }
       } else if (cmd.action === 'resetTodayTokens' || cmd.action === 'resetWeight') {
         commitPetProfile((prev) => resetTodayFeeding(prev, now), true);
       }
@@ -552,7 +584,8 @@ export const DesktopWidgetView: React.FC = () => {
   }, [catState, totalW, totalH]);
 
   const isDark = theme === 'dark';
-  const widgetTooltip = `${petProfile.petName} · ${petDerived.breedMeta.name} · Lv.${petDerived.stage} ${petDerived.stageMeta.title} · 今日投喂 ${formatTokenCount(petDerived.activeTodayTokens)}`;
+  const modeTag = petProfile.growthEnabled ? '' : '（手动档）';
+  const widgetTooltip = `${petProfile.petName} · ${petDerived.breedMeta.name} · Lv.${petDerived.stage} ${petDerived.stageMeta.title}${modeTag} · 今日投喂 ${formatTokenCount(petDerived.activeTodayTokens)}`;
 
   return (
     <div

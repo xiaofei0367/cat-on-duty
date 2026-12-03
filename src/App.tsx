@@ -120,7 +120,7 @@ const SimulatorApp: React.FC = () => {
     petDerived,
     setPetName,
     setPetBreed,
-    setGrowthEnabled,
+    setStageMode,
     setTodayTokens,
     feedTokens,
     resetTodayMidnight,
@@ -158,7 +158,7 @@ const SimulatorApp: React.FC = () => {
                 </button>
               </div>
               <p className="text-xs text-zinc-400">
-                WorkBuddy 桌面小猫状态灯 — 每日 Token 喂食三形态进化 · 00:00 重置 · 三款 @4x 花色
+                WorkBuddy 桌面小猫状态灯 — 每日 Token 喂食自动长胖 / 手动切换三形态 · 三款 @4x 花色
               </p>
             </div>
           </div>
@@ -308,7 +308,8 @@ const SimulatorApp: React.FC = () => {
                   </button>
                 )}
                 <span>
-                  · {petDerived.breedMeta.name} · Lv.{petDerived.stage} {petDerived.stageMeta.title} · 今日投喂 {formatTokenCount(petDerived.activeTodayTokens)}
+                  · {petDerived.breedMeta.name} · Lv.{petDerived.stage} {petDerived.stageMeta.title}
+                  {petProfile.growthEnabled ? '' : '（手动档）'} · 今日投喂 {formatTokenCount(petDerived.activeTodayTokens)}
                 </span>
               </div>
             </div>
@@ -332,7 +333,7 @@ const SimulatorApp: React.FC = () => {
                 onSelectToy={setChaseToy}
                 onSelectBreed={setPetBreed}
                 onSetPetName={setPetName}
-                onSetGrowthEnabled={setGrowthEnabled}
+                onSetStageMode={setStageMode}
                 onToggleTheme={setTheme}
                 onToggleProcess={setWorkBuddyRunning}
                 onChangeConfig={updateWinConfig}
@@ -355,7 +356,7 @@ const SimulatorApp: React.FC = () => {
                 onSelectToy={setChaseToy}
                 onSelectBreed={setPetBreed}
                 onSetPetName={setPetName}
-                onSetGrowthEnabled={setGrowthEnabled}
+                onSetStageMode={setStageMode}
                 onToggleTheme={setTheme}
                 onToggleProcess={setWorkBuddyRunning}
               />
@@ -400,7 +401,7 @@ const SimulatorApp: React.FC = () => {
             onToggleTheme={setTheme}
             onSetPetName={setPetName}
             onSetPetBreed={setPetBreed}
-            onSetGrowthEnabled={setGrowthEnabled}
+            onSetStageMode={setStageMode}
             onSetTodayTokens={setTodayTokens}
             onFeedTokens={feedTokens}
             onResetTodayMidnight={resetTodayMidnight}

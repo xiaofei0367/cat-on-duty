@@ -1,25 +1,23 @@
 import {
   APP_VERSION,
-  BUSY_W,
   CatState,
   getToyMeta,
-  IDLE_W,
   MenuBarTheme,
   PetBodyMorph,
-  SLEEP_W,
+  PetBreedId,
+  PetStage,
   STRETCH_DURATION_SEC,
-  STRETCH_W,
   ToyType,
   WinWidgetScale,
 } from '../types/catOnDuty';
 import {
-  renderChaseFrame,
-  renderSittingFrame,
-  renderSleepingFrame,
-  renderStretchingFrame,
-  SpriteBank,
-} from './catRenderer';
-import { getBreedMeta } from './petGrowthEngine';
+  renderV6AtlasFrame,
+  V6AtlasBank,
+  v6CanvasWidth,
+  V6PoseId,
+  v6RunSpeedScale,
+} from './v6AtlasRenderer';
+import { getBreedMeta, getStageMeta } from './petGrowthEngine';
 import { smoothstep } from './stretchSprites';
 import { encodeGif, GifFrameInput } from './gifEncoder';
 
@@ -173,68 +171,59 @@ function drawBatteryIcon(
 }
 
 function drawStateSprite(
-  bank: SpriteBank,
+  bank: V6AtlasBank,
   state: PromoCatState,
   localTime: number,
   dark: boolean,
   toy: ToyType,
   zoom: number,
   busySettle = 0,
-  isSingleState = false,
+  _isSingleState = false,
   morph?: PetBodyMorph
 ): { canvas: HTMLCanvasElement; w: number; h: number } {
+  const stage: PetStage = morph?.stage ?? 2;
+  const breed: PetBreedId = morph?.breed ?? 'classic';
   const s = state === 'busy' ? smoothstep(busySettle) : 0;
+  const pose: V6PoseId =
+    state === 'busy'
+      ? 'busy'
+      : state === 'stretchToSit' || state === 'stretchToSleep'
+      ? 'stretch'
+      : state === 'sleep'
+      ? 'sleep'
+      : 'idle';
+
+  const busyW = v6CanvasWidth('busy', stage);
+  const stretchW = v6CanvasWidth('stretch', stage);
   const logicalW =
     state === 'busy'
-      ? BUSY_W + (STRETCH_W - BUSY_W) * s
-      : state === 'stretchToSit' || state === 'stretchToSleep'
-      ? STRETCH_W
-      : state === 'sleep'
-      ? SLEEP_W
-      : IDLE_W;
+      ? busyW + (stretchW - busyW) * s
+      : v6CanvasWidth(pose, stage);
   const w = Math.ceil(logicalW * zoom);
   const h = Math.ceil(18 * zoom);
-  const stage = getScratch(w, h);
-  const sctx = stage.getContext('2d');
+  const stageCanvas = getScratch(w, h);
+  const sctx = stageCanvas.getContext('2d');
 
   if (sctx) {
-    switch (state) {
-      case 'busy': {
-        const frame = Math.floor(localTime * 12) % 6;
-        renderChaseFrame(sctx, bank, zoom, dark, toy, localTime, frame, s, morph);
-        break;
-      }
-      case 'stretchToSit': {
-        renderStretchingFrame(
-          sctx,
-          bank,
-          zoom,
-          dark,
-          toy,
-          localTime,
-          isSingleState ? 'sit' : 'fromRun',
-          1.0,
-          morph
-        );
-        break;
-      }
-      case 'stretchToSleep': {
-        renderStretchingFrame(sctx, bank, zoom, dark, toy, localTime, 'sleep', 1.0, morph);
-        break;
-      }
-      case 'idle': {
-        const blink =
-          localTime % 3.2 > 2.98 || (localTime > 1.05 && localTime < 1.28);
-        renderSittingFrame(sctx, bank, zoom, dark, toy, blink, 1.0, morph);
-        break;
-      }
-      case 'sleep': {
-        renderSleepingFrame(sctx, bank, zoom, dark, toy, localTime, morph);
-        break;
-      }
-    }
+    const speedScale = v6RunSpeedScale(stage);
+    const chaseTime = localTime * speedScale;
+    const runFrame = Math.floor(chaseTime * 12) % 6;
+    renderV6AtlasFrame(sctx, bank, zoom, {
+      stage,
+      pose,
+      breed,
+      toy,
+      dark,
+      time: pose === 'busy' ? chaseTime : localTime,
+      runFrame,
+      stretchProgress:
+        pose === 'stretch'
+          ? Math.min(0.9999, Math.max(0, localTime / STRETCH_DURATION_SEC))
+          : undefined,
+      settle: s,
+    });
   }
-  return { canvas: stage, w, h };
+  return { canvas: stageCanvas, w, h };
 }
 
 function formatSegmentCopy(seg: StoryboardSegment, toy: ToyType): StoryboardSegment {
@@ -277,7 +266,7 @@ function getSegmentAt(elapsed: number): {
  */
 export function renderMenuBarPromoFrame(
   ctx: CanvasRenderingContext2D,
-  bank: SpriteBank,
+  bank: V6AtlasBank,
   W: number,
   H: number,
   elapsed: number,
@@ -310,6 +299,8 @@ export function renderMenuBarPromoFrame(
 
   const seg = formatSegmentCopy(rawSeg, toy);
   const breedLabel = getBreedMeta(morph?.breed ?? 'classic').name;
+  const stageMeta = getStageMeta(morph?.stage ?? 2);
+  const stageLabel = `Lv.${stageMeta.stage} ${stageMeta.title}`;
 
   // Outer canvas background
   ctx.fillStyle = isDark ? '#111215' : '#e5e9f0';
@@ -329,6 +320,7 @@ export function renderMenuBarPromoFrame(
       Boolean(forcedState),
       morph,
       breedLabel,
+      stageLabel,
       petName
     );
   } else if (style === 'win11-widget') {
@@ -346,6 +338,7 @@ export function renderMenuBarPromoFrame(
       winWidget,
       morph,
       breedLabel,
+      stageLabel,
       petName
     );
   } else {
@@ -362,6 +355,7 @@ export function renderMenuBarPromoFrame(
       Boolean(forcedState),
       morph,
       breedLabel,
+      stageLabel,
       petName
     );
   }
@@ -369,7 +363,7 @@ export function renderMenuBarPromoFrame(
 
 function renderStripScene(
   ctx: CanvasRenderingContext2D,
-  bank: SpriteBank,
+  bank: V6AtlasBank,
   W: number,
   H: number,
   seg: StoryboardSegment,
@@ -380,6 +374,7 @@ function renderStripScene(
   isSingleState: boolean,
   morph?: PetBodyMorph,
   breedLabel = '经典剪影',
+  stageLabel = 'Lv.2 标准成年猫',
   petName?: string
 ) {
   const padX = Math.round(W * 0.045);
@@ -512,8 +507,8 @@ function renderStripScene(
   ctx.fillStyle = isDark ? '#71717a' : '#71717a';
   ctx.font = `500 ${Math.round(badgeFont * 0.9)}px -apple-system, BlinkMacSystemFont, sans-serif`;
   const tagText = petName
-    ? `Cat on Duty v${APP_VERSION} · ${breedLabel}「${petName}」`
-    : `Cat on Duty v${APP_VERSION} · ${breedLabel}`;
+    ? `Cat on Duty v${APP_VERSION} · ${breedLabel}「${petName}」· ${stageLabel}`
+    : `Cat on Duty v${APP_VERSION} · ${breedLabel} · ${stageLabel}`;
   ctx.fillText(tagText, barX + barW - 4, footerY);
   ctx.restore();
 
@@ -533,7 +528,7 @@ function renderStripScene(
 
 function renderDesktopScene(
   ctx: CanvasRenderingContext2D,
-  bank: SpriteBank,
+  bank: V6AtlasBank,
   W: number,
   H: number,
   seg: StoryboardSegment,
@@ -544,6 +539,7 @@ function renderDesktopScene(
   isSingleState: boolean,
   morph?: PetBodyMorph,
   breedLabel = '经典剪影',
+  stageLabel = 'Lv.2 标准成年猫',
   petName?: string
 ) {
   const isPortrait = H > W;
@@ -695,8 +691,8 @@ function renderDesktopScene(
   ctx.fillStyle = seg.accent;
   ctx.font = `700 ${isPortrait ? 18 : 14}px ui-monospace, SFMono-Regular, monospace`;
   const desktopBadge = petName
-    ? `v${APP_VERSION} · ${breedLabel}「${petName}」· ${seg.badge}`
-    : `v${APP_VERSION} · ${breedLabel} · ${seg.badge}`;
+    ? `v${APP_VERSION} · ${breedLabel}「${petName}」· ${stageLabel} · ${seg.badge}`
+    : `v${APP_VERSION} · ${breedLabel} · ${stageLabel} · ${seg.badge}`;
   ctx.fillText(desktopBadge, callX + callW / 2, callY + callH - (isPortrait ? 86 : 70));
 
   ctx.fillStyle = isDark ? '#ffffff' : '#18181b';
@@ -742,7 +738,7 @@ function drawWin11StartLogo(
 
 function renderWin11WidgetScene(
   ctx: CanvasRenderingContext2D,
-  bank: SpriteBank,
+  bank: V6AtlasBank,
   W: number,
   H: number,
   seg: StoryboardSegment,
@@ -754,6 +750,7 @@ function renderWin11WidgetScene(
   winWidget?: WinWidgetRenderOptions,
   morph?: PetBodyMorph,
   breedLabel = '经典剪影',
+  stageLabel = 'Lv.2 标准成年猫',
   petName?: string
 ) {
   const isPortrait = H > W;
@@ -939,8 +936,8 @@ function renderWin11WidgetScene(
   ctx.textAlign = 'left';
   ctx.font = `700 ${isPortrait ? 15 : 13}px ui-monospace, SFMono-Regular, monospace`;
   const winBadge = petName
-    ? `v${APP_VERSION} · ${breedLabel}「${petName}」· ${seg.badge}`
-    : `WIN11 v${APP_VERSION} · ${breedLabel} · ${seg.badge}`;
+    ? `v${APP_VERSION} · ${breedLabel}「${petName}」· ${stageLabel} · ${seg.badge}`
+    : `WIN11 v${APP_VERSION} · ${breedLabel} · ${stageLabel} · ${seg.badge}`;
   ctx.fillText(winBadge, capX + capPad + 16, capY + 31);
 
   ctx.fillStyle = isDark ? '#ffffff' : '#0f172a';
@@ -1045,7 +1042,7 @@ function renderWin11WidgetScene(
  * Generates an animated GIF blob instantaneously in memory.
  */
 export async function generateMenuBarGif(
-  bank: SpriteBank,
+  bank: V6AtlasBank,
   options: {
     style: PromoSceneStyle;
     theme: MenuBarTheme;

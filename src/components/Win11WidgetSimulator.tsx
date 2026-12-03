@@ -20,6 +20,7 @@ import {
   PetBreedId,
   PetDerivedStatus,
   PetProfileState,
+  StageModeSelection,
   StretchMode,
   TOY_CATALOG,
   ToyType,
@@ -27,8 +28,8 @@ import {
   WinWidgetScale,
 } from '../types/catOnDuty';
 import { AnimationClock } from '../hooks/useCatStateMachine';
-import { loadSpriteBank } from '../engine/catRenderer';
-import { formatTokenCount, PET_BREEDS } from '../engine/petGrowthEngine';
+import { loadV6AtlasBank } from '../engine/v6AtlasRenderer';
+import { formatTokenCount, PET_BREEDS, PET_STAGES } from '../engine/petGrowthEngine';
 import { generateMenuBarGif } from '../engine/menuBarPromoRenderer';
 import { CatLampCanvas } from './CatLampCanvas';
 
@@ -49,7 +50,7 @@ interface Win11WidgetSimulatorProps {
   onSelectToy: (toy: ToyType) => void;
   onSelectBreed: (breed: PetBreedId) => void;
   onSetPetName: (name: string) => void;
-  onSetGrowthEnabled: (enabled: boolean) => void;
+  onSetStageMode: (mode: StageModeSelection) => void;
   onToggleTheme: (theme: MenuBarTheme) => void;
   onToggleProcess: (running: boolean) => void;
   onChangeConfig: (next: Partial<WinWidgetConfig>) => void;
@@ -77,7 +78,7 @@ export const Win11WidgetSimulator: React.FC<Win11WidgetSimulatorProps> = ({
   onSelectToy,
   onSelectBreed,
   onSetPetName,
-  onSetGrowthEnabled,
+  onSetStageMode,
   onToggleTheme,
   onToggleProcess,
   onChangeConfig,
@@ -261,7 +262,7 @@ export const Win11WidgetSimulator: React.FC<Win11WidgetSimulatorProps> = ({
   const handleExportCurrentWinGif = async () => {
     setExportingGif(true);
     try {
-      const bank = await loadSpriteBank();
+      const bank = await loadV6AtlasBank();
       const blob = await generateMenuBarGif(bank, {
         style: 'win11-widget',
         theme,
@@ -292,7 +293,8 @@ export const Win11WidgetSimulator: React.FC<Win11WidgetSimulatorProps> = ({
   const menuAlignRight = activePos.x + widgetSize.w / 2 > stageSize.w * 0.58;
   const menuOpenUpward = activePos.y > desktopH * 0.55;
   const toyLabel = getToyMeta(chaseToy).name;
-  const tooltip = `${petProfile.petName} · ${petDerived.breedMeta.name} · Lv.${petDerived.stage} ${petDerived.stageMeta.title} — 奔跑追${toyLabel}=干活中`;
+  const modeSuffix = petProfile.growthEnabled ? '' : '（手动档）';
+  const tooltip = `${petProfile.petName} · ${petDerived.breedMeta.name} · Lv.${petDerived.stage} ${petDerived.stageMeta.title}${modeSuffix} — 奔跑追${toyLabel}=干活中`;
 
   const commitRename = () => {
     onSetPetName(draftName);
@@ -538,10 +540,12 @@ export const Win11WidgetSimulator: React.FC<Win11WidgetSimulatorProps> = ({
               <div className="px-2.5 py-1.5 text-[11px] font-medium opacity-80">
                 <div>Cat on Duty v{APP_VERSION} · Windows 11</div>
                 <div className="mt-0.5 text-[10px] opacity-90">
-                  {petProfile.petName} · {petDerived.breedMeta.name} · Lv.{petDerived.stage} {petDerived.stageMeta.title}
+                  {petProfile.petName} · {petDerived.breedMeta.name} · Lv.{petDerived.stage} {petDerived.stageMeta.title}{modeSuffix}
                 </div>
                 <div className="mt-0.5 font-mono text-[10px] tabular-nums opacity-75">
-                  今日投喂 {formatTokenCount(petDerived.activeTodayTokens)} · 00:00 重置
+                  {petProfile.growthEnabled
+                    ? `今日投喂 ${formatTokenCount(petDerived.activeTodayTokens)} · 00:00 重置`
+                    : `手动固定 · 今日已用 ${formatTokenCount(petDerived.activeTodayTokens)}`}
                 </div>
               </div>
               <div className={`my-1 h-px ${isDark ? 'bg-white/10' : 'bg-slate-200'}`} />
@@ -598,18 +602,45 @@ export const Win11WidgetSimulator: React.FC<Win11WidgetSimulatorProps> = ({
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={() => onSetGrowthEnabled(!petProfile.growthEnabled)}
-                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left transition ${
-                  isDark ? 'hover:bg-white/10' : 'hover:bg-slate-900/6'
-                }`}
-              >
-                <span>每日成长变形</span>
-                <span className="font-mono text-[10px] opacity-75">
-                  {petProfile.growthEnabled ? '开启' : '锁定 Lv.2'}
-                </span>
-              </button>
+              <div className="px-2.5 py-1">
+                <div className="mb-1 text-[10px] opacity-60">体型形态（自动 / 手动档）</div>
+                <div className="flex flex-wrap gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onSetStageMode('auto')}
+                    className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] transition ${
+                      petProfile.growthEnabled
+                        ? 'bg-emerald-500 text-white'
+                        : isDark
+                          ? 'bg-white/8 text-zinc-300 hover:bg-white/15'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {petProfile.growthEnabled && <Check className="h-2.5 w-2.5" />}
+                    <span>自动养成</span>
+                  </button>
+                  {PET_STAGES.map((st) => {
+                    const active = !petProfile.growthEnabled && petProfile.manualStage === st.stage;
+                    return (
+                      <button
+                        key={st.stage}
+                        type="button"
+                        onClick={() => onSetStageMode(st.stage)}
+                        className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] transition ${
+                          active
+                            ? 'bg-emerald-500 text-white'
+                            : isDark
+                              ? 'bg-white/8 text-zinc-300 hover:bg-white/15'
+                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        }`}
+                      >
+                        {active && <Check className="h-2.5 w-2.5" />}
+                        <span>Lv.{st.stage} {st.title}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <div className={`my-1 h-px ${isDark ? 'bg-white/10' : 'bg-slate-200'}`} />
 
               <div className="px-2.5 py-1">

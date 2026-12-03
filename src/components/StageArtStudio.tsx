@@ -216,7 +216,7 @@ export const StageArtStudio: React.FC<StageArtStudioProps> = ({
                 三形态视觉定妆打样台
               </h2>
               <span className="font-mono text-xs text-zinc-500">
-                经典剪影 + 奶牛猫 + 三花 + 新版 @4x 玩具已同步至 v5.3.0 实时主渲染
+                经典剪影 + 奶牛猫 + 三花 + 新版 @4x 玩具已同步至 v5.3.1 实时主渲染
               </span>
             </div>
             <p className="text-xs text-zinc-400">

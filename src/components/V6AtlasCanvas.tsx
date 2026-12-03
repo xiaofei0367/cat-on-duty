@@ -60,8 +60,8 @@ export const V6AtlasCanvas: React.FC<V6AtlasCanvasProps> = ({
         if (pose === 'busy') {
           elapsed += (1 / 60) * speedScale;
           runTick += speedScale;
-          if (runTick >= 5.5) {
-            runTick -= 5.5;
+          if (runTick >= 5) {
+            runTick -= 5;
             runFrame = (runFrame + 1) % 6;
           }
         } else {

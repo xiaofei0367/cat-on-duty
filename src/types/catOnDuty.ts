@@ -1,4 +1,4 @@
-export const APP_VERSION = '5.3.0';
+export const APP_VERSION = '5.3.1';
 
 export type ToyType =
   | 'yarn'
@@ -44,6 +44,7 @@ export type WinWidgetScale = 1 | 1.5 | 2;
 export type SleepAfterSec = 15 | 60 | 180 | 300;
 
 export type PetStage = 1 | 2 | 3;
+export type StageModeSelection = 'auto' | PetStage;
 export type PetBreedId = 'classic' | 'tuxedo' | 'calico';
 
 export interface PetBreedMeta {
@@ -71,6 +72,7 @@ export interface PetProfileState {
   petName: string;
   breed: PetBreedId;
   growthEnabled: boolean;
+  manualStage: PetStage;
   todayTokens: number;
   totalTokensAllTime: number;
   todayDate: string;

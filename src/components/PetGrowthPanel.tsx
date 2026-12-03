@@ -16,6 +16,7 @@ import {
   PetBreedId,
   PetDerivedStatus,
   PetProfileState,
+  StageModeSelection,
   StretchMode,
   ToyType,
 } from '../types/catOnDuty';
@@ -38,7 +39,7 @@ interface PetGrowthPanelProps {
   onToggleTheme: (theme: MenuBarTheme) => void;
   onSetPetName: (name: string) => void;
   onSetPetBreed: (breed: PetBreedId) => void;
-  onSetGrowthEnabled: (enabled: boolean) => void;
+  onSetStageMode: (mode: StageModeSelection) => void;
   onSetTodayTokens: (tokens: number) => void;
   onFeedTokens: (deltaTokens: number) => void;
   onResetTodayMidnight: () => void;
@@ -59,7 +60,7 @@ export const PetGrowthPanel: React.FC<PetGrowthPanelProps> = ({
   onToggleTheme,
   onSetPetName,
   onSetPetBreed,
-  onSetGrowthEnabled,
+  onSetStageMode,
   onSetTodayTokens,
   onFeedTokens,
   onResetTodayMidnight,
@@ -87,15 +88,16 @@ export const PetGrowthPanel: React.FC<PetGrowthPanelProps> = ({
         morph: computeBodyMorph(
           petDerived.activeTodayTokens,
           petProfile.growthEnabled,
-          b.id
+          b.id,
+          petProfile.manualStage
         ),
       })),
-    [petDerived.activeTodayTokens, petProfile.growthEnabled]
+    [petDerived.activeTodayTokens, petProfile.growthEnabled, petProfile.manualStage]
   );
 
   const todayM = Math.round(petDerived.activeTodayTokens / 1_000_000);
   const nextGoalText = !petProfile.growthEnabled
-    ? '已锁定 Lv.2 标准成年猫'
+    ? `手动档：固定 Lv.${petDerived.stage} ${petDerived.stageMeta.title}（点「自动养成」恢复按 Token 长胖）`
     : petDerived.stage === 1 && petDerived.tokensToNextStage !== null
       ? `再吃 ${formatTokenCount(petDerived.tokensToNextStage)} 进化为成年猫`
       : petDerived.stage === 2 && petDerived.tokensToNextStage !== null
@@ -141,7 +143,8 @@ export const PetGrowthPanel: React.FC<PetGrowthPanelProps> = ({
                     {petProfile.petName}
                   </h2>
                   <span className="font-mono text-xs text-zinc-400 tabular-nums">
-                    Lv.{petDerived.stage} {petDerived.stageMeta.title} · {petDerived.breedMeta.name}
+                    Lv.{petDerived.stage} {petDerived.stageMeta.title}
+                    {petProfile.growthEnabled ? '' : '（手动档）'} · {petDerived.breedMeta.name}
                   </span>
                   <button
                     type="button"
@@ -163,19 +166,44 @@ export const PetGrowthPanel: React.FC<PetGrowthPanelProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Daily Growth Toggle */}
-            <button
-              type="button"
-              onClick={() => onSetGrowthEnabled(!petProfile.growthEnabled)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition whitespace-nowrap shrink-0 ${
-                petProfile.growthEnabled
-                  ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
-                  : 'border-zinc-700 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
-              }`}
+            {/* Auto Growth vs Manual Stage Mode Switcher */}
+            <div
+              role="group"
+              aria-label="体型形态模式"
+              className="inline-flex items-center rounded-lg border border-zinc-800 bg-zinc-950 p-0.5"
             >
-              <Flame className="h-3.5 w-3.5" />
-              <span>{petProfile.growthEnabled ? '每日成长变形：开' : '已锁定 Lv.2 标准猫'}</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => onSetStageMode('auto')}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                  petProfile.growthEnabled
+                    ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-500/40'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Flame className="h-3 w-3" />
+                <span>自动养成</span>
+              </button>
+              {PET_STAGES.map((st) => {
+                const isManualActive =
+                  !petProfile.growthEnabled && petProfile.manualStage === st.stage;
+                return (
+                  <button
+                    key={st.stage}
+                    type="button"
+                    onClick={() => onSetStageMode(st.stage)}
+                    title={`手动固定为 Lv.${st.stage} ${st.title}`}
+                    className={`rounded-md px-2 py-1 font-mono text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                      isManualActive
+                        ? 'bg-amber-500/20 text-amber-200 ring-1 ring-amber-500/40'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    Lv.{st.stage}
+                  </button>
+                );
+              })}
+            </div>
 
             <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5">
               {POSE_TABS.map((pose) => (
@@ -319,10 +347,16 @@ export const PetGrowthPanel: React.FC<PetGrowthPanelProps> = ({
                     <button
                       key={st.stage}
                       type="button"
-                      onClick={() => onSetTodayTokens(st.sampleTokens)}
+                      onClick={() =>
+                        petProfile.growthEnabled
+                          ? onSetTodayTokens(st.sampleTokens)
+                          : onSetStageMode(st.stage)
+                      }
                       className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-left transition ${
                         active
-                          ? 'border-zinc-600 bg-zinc-800/80 text-zinc-100'
+                          ? petProfile.growthEnabled
+                            ? 'border-zinc-600 bg-zinc-800/80 text-zinc-100'
+                            : 'border-amber-500/50 bg-amber-500/15 text-amber-100'
                           : 'border-zinc-800/90 bg-zinc-950/40 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
                       }`}
                     >
@@ -330,7 +364,7 @@ export const PetGrowthPanel: React.FC<PetGrowthPanelProps> = ({
                         Lv.{st.stage} {st.title}
                       </span>
                       <span className="font-mono text-[10px] tabular-nums opacity-75 whitespace-nowrap">
-                        {st.rangeLabel}
+                        {petProfile.growthEnabled ? st.rangeLabel : active ? '手动当前' : '切此形态'}
                       </span>
                     </button>
                   );

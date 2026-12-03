@@ -108,7 +108,7 @@ export function v6WidthForCatState(state: CatState, stage: PetStage): number {
 
 export function v6RunSpeedScale(stage: PetStage): number {
   if (stage === 1) return 1.18;
-  if (stage === 3) return 0.62;
+  if (stage === 3) return 0.74;
   return 1.0;
 }
 
@@ -506,11 +506,11 @@ export function renderV6AtlasFrame(
       ctx.restore();
     }
 
-    const sway = Math.sin(time * 2.2) * (stage === 3 ? 0.7 : 1.05) * (1 - settle * 0.7);
+    const sway = Math.sin(time * 2.2) * (stage === 3 ? 0.65 : 1.05) * (1 - settle * 0.7);
     catDrawX = 2.8 + sway;
     if (stage === 3) {
-      // Gentle grounded waddle sway for fat cat
-      tiltRad = Math.sin(time * 6.8) * 0.035 * (1 - settle * 0.65);
+      // Gentle phase-locked grounded waddle sway for fat cat (1 cycle = 0.50 chaseTime)
+      tiltRad = Math.sin(time * Math.PI * 4) * 0.022 * (1 - settle * 0.65);
     } else if (stage === 1) {
       // Tiny extra playful spring on kitten
       catDrawY = -Math.abs(Math.sin((col * Math.PI) / 3.0)) * 0.35 * (1 - settle * 0.7);

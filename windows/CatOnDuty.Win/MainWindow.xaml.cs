@@ -40,7 +40,10 @@ public partial class MainWindow : Window
     private MenuItem? _petStatusItem;
     private MenuItem? _petTokenItem;
     private MenuItem? _renamePetItem;
-    private MenuItem? _growthToggleItem;
+    private MenuItem? _stageAutoItem;
+    private MenuItem? _stage1Item;
+    private MenuItem? _stage2Item;
+    private MenuItem? _stage3Item;
     private MenuItem? _breedClassicItem;
     private MenuItem? _breedTuxedoItem;
     private MenuItem? _breedCalicoItem;
@@ -628,7 +631,7 @@ public partial class MainWindow : Window
         var menu = new ContextMenu();
 
         // 状态抬头（只读）
-        _petStatusItem = new MenuItem { Header = "Cat on Duty v5.3.0 · 加载中…", IsEnabled = false };
+        _petStatusItem = new MenuItem { Header = "Cat on Duty v5.3.1 · 加载中…", IsEnabled = false };
         menu.Items.Add(_petStatusItem);
 
         _petTokenItem = new MenuItem { Header = _petStore.Summary.FormatTokenLine(), IsEnabled = false };
@@ -654,10 +657,21 @@ public partial class MainWindow : Window
         _renamePetItem.Click += (_, _) => ShowRenamePetDialog();
         menu.Items.Add(_renamePetItem);
 
-        // 每日成长变形开关
-        _growthToggleItem = new MenuItem { Header = "每日成长变形（Token 喂食）", IsCheckable = true };
-        _growthToggleItem.Click += (_, _) => SendPetAction("setGrowthEnabled", !_petStore.Summary.GrowthEnabled);
-        menu.Items.Add(_growthToggleItem);
+        // 体型形态（v5.3.1 自动养成 + 手动切形态）
+        var stageMenu = new MenuItem { Header = "体型形态" };
+        _stageAutoItem = new MenuItem { Header = "自动养成（按今日 Token 长胖）", IsCheckable = true };
+        _stageAutoItem.Click += (_, _) => SendPetAction("setStageMode", "auto");
+        _stage1Item = new MenuItem { Header = "手动：Lv.1 小奶猫", IsCheckable = true };
+        _stage1Item.Click += (_, _) => SendPetAction("setStageMode", 1);
+        _stage2Item = new MenuItem { Header = "手动：Lv.2 标准成年猫", IsCheckable = true };
+        _stage2Item.Click += (_, _) => SendPetAction("setStageMode", 2);
+        _stage3Item = new MenuItem { Header = "手动：Lv.3 糯米大猫球", IsCheckable = true };
+        _stage3Item.Click += (_, _) => SendPetAction("setStageMode", 3);
+        stageMenu.Items.Add(_stageAutoItem);
+        stageMenu.Items.Add(_stage1Item);
+        stageMenu.Items.Add(_stage2Item);
+        stageMenu.Items.Add(_stage3Item);
+        menu.Items.Add(stageMenu);
 
         menu.Items.Add(new Separator());
 
@@ -764,8 +778,9 @@ public partial class MainWindow : Window
     private void UpdateTrayTooltip()
     {
         var pet = GetEffectivePetSummary();
+        string modeTag = pet.GrowthEnabled ? "" : "·手动";
         _trayIcon?.UpdateTooltip(
-            $"{pet.PetName} · Lv.{pet.Stage} {pet.StageTitle} · {PetProfileSummary.FormatTokens(pet.TodayTokens)}");
+            $"{pet.PetName} · Lv.{pet.Stage}{modeTag} {pet.StageTitle} · {PetProfileSummary.FormatTokens(pet.TodayTokens)}");
     }
 
     private void ShowRenamePetDialog()
@@ -871,10 +886,10 @@ public partial class MainWindow : Window
             _petTokenItem.Header = pet.FormatTokenLine();
         }
 
-        if (_growthToggleItem != null)
-        {
-            _growthToggleItem.IsChecked = pet.GrowthEnabled;
-        }
+        if (_stageAutoItem != null) _stageAutoItem.IsChecked = pet.GrowthEnabled;
+        if (_stage1Item != null) _stage1Item.IsChecked = !pet.GrowthEnabled && pet.ManualStage == 1;
+        if (_stage2Item != null) _stage2Item.IsChecked = !pet.GrowthEnabled && pet.ManualStage == 2;
+        if (_stage3Item != null) _stage3Item.IsChecked = !pet.GrowthEnabled && pet.ManualStage == 3;
 
         if (_breedClassicItem != null) _breedClassicItem.IsChecked = pet.Breed == "classic";
         if (_breedTuxedoItem != null) _breedTuxedoItem.IsChecked = pet.Breed == "tuxedo";

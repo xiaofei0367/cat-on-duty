@@ -18,12 +18,12 @@ import {
   MenuBarTheme,
   PetBreedId,
   PetProfileState,
+  PetStage,
   TOY_CATALOG,
   ToyType,
   WinWidgetConfig,
 } from '../types/catOnDuty';
-import { loadSpriteBank, SpriteBank } from '../engine/catRenderer';
-import { loadV6AtlasBank } from '../engine/v6AtlasRenderer';
+import { loadV6AtlasBank, V6AtlasBank } from '../engine/v6AtlasRenderer';
 import {
   generateMenuBarGif,
   PromoSceneStyle,
@@ -31,7 +31,13 @@ import {
   TOTAL_STORYBOARD_SEC,
 } from '../engine/menuBarPromoRenderer';
 import { generateMenuBarMp4 } from '../engine/mp4Exporter';
-import { computeBodyMorph, getBreedMeta, PET_BREEDS } from '../engine/petGrowthEngine';
+import {
+  buildStagePreviewMorph,
+  getBreedMeta,
+  getStageMeta,
+  PET_BREEDS,
+  PET_STAGES,
+} from '../engine/petGrowthEngine';
 import {
   POSTER_SPECS,
   PosterFormatId,
@@ -60,22 +66,22 @@ function buildCopyTemplates(petName: string, breedName: string): CopyTemplate[] 
   return [
     {
       id: 'xhs',
-      platform: '小红书 · v5.3.0 爆款种草版',
+      platform: `小红书 · v${APP_VERSION} 爆款种草版`,
       badge: '图文 / 短视频',
-      title: `给电脑养了只会吃 Token 长胖的打工猫🐱 每天从小奶猫吃成大猫球（Mac & Win11）`,
+      title: `给电脑养了只会吃 Token 长胖的打工猫🐱 自动养成 + 手动档随时切三形态（Mac & Win11）`,
       body: `让 AI Agent 帮我写代码时最纠结的事——
 切出去摸鱼怕它早写完了浪费时间，一直干等屏幕又好枯燥🥲
 
 于是我把桌面小猫状态灯「Cat on Duty」升级到了 v${APP_VERSION} ✨
-macOS 住菜单栏、Windows 11 变身可拖动悬浮挂件，现在 Token 就是它的猫粮，用得越多吃得越胖：
+macOS 住菜单栏、Windows 11 变身可拖动悬浮挂件，现在支持「自动养成」和「手动档」双模式，想看哪种身材随你选：
 
-🍼 < 20M Token：Lv.1 小奶猫，大头短腿蹦跳着狂追毛线球/小鱼干/蝴蝶/激光点/纸飞机
-🐱 20~100M Token：Lv.2 标准成年猫，写完代码会丝滑伸大懒腰坐下等你验收
-🍡 ≥ 100M Token：Lv.3 糯米大猫球，破亿直接圆成一只大猫球，久闲蜷身打盹飘 zzz
-🕛 每天凌晨 0:00 自动重置回小奶猫，重启也会先读当日日志恢复体型，24 小时挂机也不怕！
+🍼 Lv.1 小奶猫（< 20M Token）：大头短腿蹦跳着狂追毛线球/小鱼干/蝴蝶/激光点/纸飞机
+🐱 Lv.2 标准成年猫（20~100M Token）：全速疾驰带速度线，完工丝滑伸懒腰坐下等你验收
+🍡 Lv.3 糯米大猫球（≥ 100M Token）：破亿吃成圆滚滚大猫球，迈着小碎步追球，久闲蜷身打盹飘 zzz
+🎛️ 手动档随心切：想一直看小奶猫或直接摸大猫球？托盘菜单一键手动切换三形态，后台仍照常记着今日 Token，随时切回自动养成！
 
 🎨 内置三款全新 @4x 高清花色 + 自定义起名：
-- 经典剪影 · 奶牛猫 · 三花 三款花色随心切（我家这只叫「${petName}」，现在是${breedName}！）
+- 经典剪影 · 奶牛猫 · 三花 随心换（我家这只叫「${petName}」，现在是${breedName}！）
 - 不靠 CPU 误判！直读 WorkBuddy 会话日志，AI 长思考静默期也不会误停`,
       tags: '#AI编程 #效率神器 #桌面美化 #独立开发 #Mac软件 #Windows11 #打工猫',
     },
@@ -83,64 +89,61 @@ macOS 住菜单栏、Windows 11 变身可拖动悬浮挂件，现在 Token 就�
       id: 'jike-x',
       platform: '即刻 / X (Twitter) · 极客分享版',
       badge: '短动态',
-      title: `Cat on Duty v${APP_VERSION} 发布：每天吃 Token 长胖的桌面 AI 打工猫（macOS + Win11）`,
-      body: `把桌面小猫状态灯「Cat on Duty」升级到了 v${APP_VERSION}（macOS 原生菜单栏 + Windows 11 悬浮挂件双端同步），这次上线了「Token = 猫粮」每日成长机制：
+      title: `Cat on Duty v${APP_VERSION} 发布：自动吃 Token 长胖 + 手动档随时切三形态（macOS + Win11）`,
+      body: `把桌面小猫状态灯「Cat on Duty」更新到了 v${APP_VERSION}（macOS 原生菜单栏 + Windows 11 悬浮挂件双端同步），三形态现在支持「自动养成 / 手动档」双模式：
 
-• < 20M：Lv.1 小奶猫（蹦跳追玩具）
-• 20M ~ 100M：Lv.2 标准成年猫（全速奔跑 + 丝滑伸懒腰）
-• ≥ 100M：Lv.3 糯米大猫球（圆滚滚小短腿扭屁股追玩具）
-• 每天凌晨 0:00 自然日自动重置回小奶猫；中途重启会先全量扫描当日 WorkBuddy 日志去重汇总后恢复当前体型
-
-同时切换为经典剪影 / 奶牛猫 / 三花三款 @4x 高清图集 + 全新重绘的 5 款追逐玩具（按小猫体型反比缩放）。每天看它吃 Token 慢慢变圆，写代码的心情都变好了。`,
+• 自动养成：每天 0:00 重置回 Lv.1 小奶猫，<20M 奶猫 → 20~100M 成年猫 → ≥100M 糯米大猫球（重启会先扫描当日 WorkBuddy 日志去重恢复体型）
+• 手动档随心切：随时在菜单手动定格 Lv.1 / Lv.2 / Lv.3 任意体型，后台依然持续累计今日 Token，切回自动档立刻同步
+• 视觉与手感：经典剪影 / 奶牛猫 / 三花三款 @4x 高清图集 + 5 款追逐玩具 + 三端自定义宠物起名，胖猫小碎步跑姿也调得丝滑又平衡。`,
       tags: '#IndieHacker #WorkBuddy #AIAgent #macOS #Windows11 #CatOnDuty',
     },
     {
       id: 'v2ex-github',
       platform: 'V2EX / 掘金 · 技术原理版',
       badge: '技术安利',
-      title: `Cat on Duty v${APP_VERSION}：会吃 Token 长胖的双端 AI Agent 桌面状态灯（macOS + Win11）`,
+      title: `Cat on Duty v${APP_VERSION}：自动养成 + 手动档三形态切换的 AI Agent 桌面状态灯（macOS + Win11）`,
       body: `平时用 WorkBuddy 跑长任务经常切屏处理别的事，于是做了个极简双端状态灯 Cat on Duty（最新已更新至 v${APP_VERSION}）：
 
 1. 零 CPU 误判 + 当日 Token 精准回溯：
    - 进程层：macOS 侧基于 NSWorkspace + libproc，Windows 侧基于进程枚举探测 WorkBuddy；
    - 日志层：启动与跨本地 00:00 时全量扫描当日修改过的 ~/.workbuddy/projects/*/*.jsonl，按 message.id / requestId 去重累加总 Token（含输入、输出与缓存），随后以字节偏移量做 O(delta) 增量轮询。
-2. v${APP_VERSION} 每日投喂三形态与 @4x 图集升级：
-   - < 20M 为 Lv.1 小奶猫，20~100M 为 Lv.2 标准成年猫，≥ 100M 为 Lv.3 糯米大猫球，每天 0:00 自动重置回 Lv.1（菜单可一键开关变形）；
-   - 切换为经典剪影 / 奶牛猫 / 三花三款 @4x 三形态精灵图集与新版 5 款追逐玩具（按体型反比缩放），完整保留 60fps 伸懒腰转场与自定义宠物起名。`,
+2. v${APP_VERSION} 自动养成 / 手动档双模式与 @4x 图集：
+   - 自动养成模式：< 20M 为 Lv.1 小奶猫，20~100M 为 Lv.2 标准成年猫，≥ 100M 为 Lv.3 糯米大猫球，凌晨 0:00 自动重置；
+   - 手动档模式：菜单可随时手动指定 Lv.1 / Lv.2 / Lv.3 任意形态（后台继续记录今日 Token 不丢失）；
+   - 统一渲染管线：经典剪影 / 奶牛猫 / 三花 3 款 @4x 图集 + 5 款按体型反比缩放的追逐玩具 + 60fps 伸懒腰转场 + 三端自定义取名。`,
       tags: '#独立开发 #AIAgent #macOS #Windows11 #开源分享',
     },
     {
       id: 'wechat',
       platform: '微信朋友圈 · 轻松日常版',
       badge: '朋友圈',
-      title: `今日快乐源泉：我的电子打工猫「${petName}」吃 Token 吃成大猫球啦！`,
+      title: `今日快乐源泉：我的电子打工猫「${petName}」既能吃 Token 长胖还能手动切身材！`,
       body: `给电脑养的桌面小猫「Cat on Duty」升级到 v${APP_VERSION} 了🎉
-现在有经典剪影、奶牛猫、三花三种花色，还有毛线球、小鱼干、蝴蝶、激光绿点、纸飞机 5 款新玩具！
+有经典剪影、奶牛猫、三花三种花色，毛线球、小鱼干、蝴蝶、激光绿点、纸飞机 5 款玩具，还能给它取自己喜欢的名字！
 
-最好玩的是每天打开都是一只小小奶猫，AI 用掉的 Token 就是它的猫粮：
-🍼 20M 以内是元气小奶猫，蹦蹦跳跳追玩具
-🐱 吃够 20M 长成标准成年猫，写完活会伸大懒腰报喜
-🍡 破 100M 直接胖成圆滚滚糯米大猫球，每天凌晨 0 点重置！
+最戳我的两个玩法：
+🍼 自动养成：每天凌晨重置成小奶猫，AI 用掉的 Token 就是猫粮，20M 长成年、破亿胖成圆滚滚糯米大猫球！
+🎛️ 手动档随心切：今天偏爱小奶猫或想直接吸大猫球？菜单点一下就能随时手动切三形态，不用干等攒满！
 
-Mac 菜单栏和 Windows 11 桌面都能装，想要领养一只的朋友直接拿上面那张图发给 WorkBuddy 就行～`,
+Mac 菜单栏和 Windows 11 桌面都能装，想领养一只的朋友直接拿上面那张图发给 WorkBuddy 就行～`,
       tags: '',
     },
     {
       id: 'dual-platform',
       platform: 'Windows 11 & macOS · 双端安利版',
       badge: '双端同步',
-      title: `Windows 11 悬浮挂件 + macOS 菜单栏！双端同步的每日喂食打工猫 v${APP_VERSION}`,
-      body: `「Cat on Duty v${APP_VERSION}」现在 macOS 菜单栏与 Windows 11 悬浮挂件两端已完全同步：
+      title: `Windows 11 悬浮挂件 + macOS 菜单栏！自动养成 + 手动档三形态打工猫 v${APP_VERSION}`,
+      body: `「Cat on Duty v${APP_VERSION}」macOS 菜单栏与 Windows 11 悬浮挂件双端已完全同步：
 
 🖥️ Windows 11 桌面置顶挂件：
 - 自由拖动与四边磁吸，支持 1x / 1.5x / 2x 缩放、毛玻璃胶囊 & 纯透明无底一键切换
 
 🍎 macOS 原生菜单栏常驻：
-- 直接住在屏幕右上角菜单栏，随系统深浅色自动适配，菜单实时显示今日投喂 Token 与当前体型
+- 直接住在屏幕右上角菜单栏，随系统深浅色自动适配，菜单实时显示今日 Token、体型与手动档切换
 
 🐱 双端共享 v${APP_VERSION} 核心体验：
-- 经典剪影 / 奶牛猫 / 三花 3 款 @4x 高清花色 + 5 款新版追逐玩具
-- 每日 Token 喂食变形（<20M 小奶猫 → 20~100M 成年猫 → ≥100M 大猫球），凌晨 0:00 重置、重启自动扫描日志恢复体型`,
+- 自动养成 + 手动档随时切换（Lv.1 小奶猫 / Lv.2 标准成年猫 / Lv.3 糯米大猫球），自定义宠物起名
+- 经典剪影 / 奶牛猫 / 三花 3 款 @4x 高清花色 + 5 款追逐玩具 + 丝滑伸懒腰与优化后的胖猫小碎步`,
       tags: '#Windows11 #macOS #桌面美学 #AI工具 #效率神器 #CatOnDuty',
     },
   ];
@@ -157,7 +160,9 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
   const [videoAspect, setVideoAspect] = useState<VideoAspect>('16:9');
   const [promoTheme, setPromoTheme] = useState<MenuBarTheme>(theme);
   const [videoToy, setVideoToy] = useState<ToyType>(chaseToy);
-  const [promoBreed, setPromoBreed] = useState<PetBreedId>(petProfile.breed);
+  // Default Promo Studio spotlight: Calico (三花) + Lv.1 Kitten (小奶猫)
+  const [promoBreed, setPromoBreed] = useState<PetBreedId>('calico');
+  const [promoStage, setPromoStage] = useState<PetStage>(1);
   const [promoGlass, setPromoGlass] = useState<boolean>(winConfig.glassBackdrop);
   const [isPlaying, setIsPlaying] = useState(true);
 
@@ -180,11 +185,15 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const elapsedRef = useRef(0);
-  const bankRef = useRef<SpriteBank | null>(null);
+  const bankRef = useRef<V6AtlasBank | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
 
-  const promoMorph = useMemo(() => computeBodyMorph(48_000_000, true, promoBreed), [promoBreed]);
+  const promoMorph = useMemo(
+    () => buildStagePreviewMorph(promoStage, promoBreed),
+    [promoStage, promoBreed]
+  );
   const activeBreedMeta = useMemo(() => getBreedMeta(promoBreed), [promoBreed]);
+  const activeStageMeta = useMemo(() => getStageMeta(promoStage), [promoStage]);
   const copyTemplates = useMemo(
     () => buildCopyTemplates(petProfile.petName, activeBreedMeta.name),
     [petProfile.petName, activeBreedMeta.name]
@@ -199,10 +208,6 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
   }, [theme]);
 
   useEffect(() => {
-    setPromoBreed(petProfile.breed);
-  }, [petProfile.breed]);
-
-  useEffect(() => {
     setPromoGlass(winConfig.glassBackdrop);
   }, [winConfig.glassBackdrop]);
 
@@ -213,7 +218,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
     };
   }, [recordedUrl, gifUrl]);
 
-  // Render crisp @4x v5.3.0 social media posters whenever theme / toy / breed / petName changes
+  // Render crisp @4x v5.3.1 social media posters whenever theme / toy / breed / stage / petName changes
   useEffect(() => {
     let cancelled = false;
     loadV6AtlasBank().then((v6Bank) => {
@@ -222,6 +227,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
         theme: promoTheme,
         toy: videoToy,
         featuredBreed: promoBreed,
+        featuredStage: promoStage,
         petName: petProfile.petName,
       };
       setPosterUrls({
@@ -234,7 +240,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [promoTheme, videoToy, promoBreed, petProfile.petName]);
+  }, [promoTheme, videoToy, promoBreed, promoStage, petProfile.petName]);
 
   // Canvas dimensions based on scene style & aspect ratio
   const canvasW =
@@ -255,7 +261,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
     let cancelled = false;
     let lastTs = performance.now();
 
-    loadSpriteBank().then((bank) => {
+    loadV6AtlasBank().then((bank) => {
       if (!cancelled) bankRef.current = bank;
     });
 
@@ -327,14 +333,14 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
     }
   };
 
-  const baseExportName = `cat-on-duty-v${APP_VERSION}-${sceneStyle}-${promoBreed}-${promoTheme}-${videoToy}`;
+  const baseExportName = `cat-on-duty-v${APP_VERSION}-${sceneStyle}-${promoBreed}-lv${promoStage}-${promoTheme}-${videoToy}`;
 
   const handleGenerateGif = async () => {
     setExportError(null);
     setIsGeneratingGif(true);
     setGifProgress(0);
     try {
-      const bank = bankRef.current ?? (await loadSpriteBank());
+      const bank = bankRef.current ?? (await loadV6AtlasBank());
       if (gifUrl) {
         URL.revokeObjectURL(gifUrl);
         setGifUrl(null);
@@ -380,7 +386,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
 
     // 1. Prefer instant universal H.264 MP4 via WebCodecs + mp4-muxer
     try {
-      const bank = bankRef.current ?? (await loadSpriteBank());
+      const bank = bankRef.current ?? (await loadV6AtlasBank());
       const mp4Blob = await generateMenuBarMp4(bank, {
         width: canvasW,
         height: canvasH,
@@ -485,23 +491,23 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
 
   return (
     <div className="space-y-8">
-      {/* 1. Dual-Platform v5.2 GIF & Video Studio */}
+      {/* 1. Dual-Platform v5.3.1 @4x GIF & Video Studio */}
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-2.5">
             <Film className="mt-0.5 h-4 w-4 text-emerald-400 shrink-0" />
             <div>
               <h2 className="text-sm font-medium text-zinc-100">
-                Cat on Duty v{APP_VERSION} 双端实机演示 · 动图 & 视频工坊
+                Cat on Duty v{APP_VERSION} 双端实机演示 · @4x 三形态动图 & 视频工坊
               </h2>
               <p className="text-xs text-zinc-400">
-                已同步三款定稿花色与丝滑伸懒腰：连播五段（追玩具干活 → 伸懒腰坐下 → 蹲坐守球 → 伸懒腰趴下 → 久闲趴睡），一键导出 .gif 与 .mp4。
+                已切换至真实 @4x 三花色 × 三形态图集（支持手动切 Lv.1 / Lv.2 / Lv.3 演示）：连播五段（追玩具干活 → 伸懒腰坐下 → 蹲坐守球 → 伸懒腰趴下 → 久闲趴睡），一键导出 .gif 与 .mp4。
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Breed selector (v5.2 4 Breeds) */}
+            {/* Breed selector (3 finalized @4x breeds) */}
             <div className="inline-flex items-center rounded-lg border border-zinc-700/80 bg-zinc-950 p-0.5 text-xs">
               {PET_BREEDS.map((b) => (
                 <button
@@ -522,6 +528,25 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
                     }}
                   />
                   <span>{b.name}</span>
+                </button>
+              ))}
+            </div>
+
+            {/* Stage selector (v5.3.1 3 stages: Lv.1 / Lv.2 / Lv.3) */}
+            <div className="inline-flex items-center rounded-lg border border-zinc-700/80 bg-zinc-950 p-0.5 text-xs">
+              {PET_STAGES.map((st) => (
+                <button
+                  key={st.stage}
+                  type="button"
+                  disabled={isRecording || isGeneratingGif}
+                  onClick={() => setPromoStage(st.stage)}
+                  className={`rounded-md px-2.5 py-1 font-medium transition whitespace-nowrap shrink-0 ${
+                    promoStage === st.stage
+                      ? 'bg-amber-500/20 text-amber-300'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  Lv.{st.stage} {st.title}
                 </button>
               ))}
             </div>
@@ -648,8 +673,11 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
           <div className="flex items-center gap-2 text-xs text-zinc-400">
             <Sparkles className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
             <span>
-              当前素材：<strong className="text-zinc-200">{activeBreedMeta.name}「{petProfile.petName}」</strong> · 支持直接导出{' '}
-              <strong className="text-zinc-200">.gif 动图</strong> 与{' '}
+              当前素材：
+              <strong className="text-zinc-200">
+                {activeBreedMeta.name}「{petProfile.petName}」· Lv.{promoStage} {activeStageMeta.title}
+              </strong>{' '}
+              · 支持直接导出 <strong className="text-zinc-200">.gif 动图</strong> 与{' '}
               <strong className="text-zinc-200">.mp4 视频</strong>
             </span>
           </div>
@@ -777,7 +805,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
         </div>
       </section>
 
-      {/* 2. Live-Rendered v5.2 Real-Sprite Social Media Posters */}
+      {/* 2. Live-Rendered v5.3.1 Real-Sprite Social Media Posters */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
@@ -787,7 +815,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
                 社交媒体高清配图 & 桌面打工猫推荐卡（@4x 三花色三形态实时合成）
               </h2>
               <p className="text-xs text-zinc-400">
-                含「桌面打工猫推荐卡」（展示三款花色 + 每日吃 Token 三形态进化 + WorkBuddy 口令与仓库地址）及三张社媒尺寸海报；切换上方花色 / 深浅主题 / 玩具实时刷新。
+                含「桌面打工猫推荐卡」（自动养成 + 手动档随时切三形态 + WorkBuddy 口令与仓库地址）及三张社媒尺寸海报；切换上方花色 / 体型 / 深浅主题 / 玩具实时刷新。
               </p>
             </div>
           </div>
@@ -799,7 +827,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
             const filename =
               spec.id === 'adopt'
                 ? `cat-on-duty-${spec.filenameSuffix}-${promoBreed}-${promoTheme}.png`
-                : `cat-on-duty-v${APP_VERSION}-${spec.filenameSuffix}-${promoBreed}-${promoTheme}.png`;
+                : `cat-on-duty-v${APP_VERSION}-${spec.filenameSuffix}-${promoBreed}-lv${promoStage}-${promoTheme}.png`;
             return (
               <div
                 key={spec.id}
@@ -858,7 +886,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
         </div>
       </section>
 
-      {/* 3. Multi-Platform v5.2 Copywriting Templates */}
+      {/* 3. Multi-Platform v5.3.1 Copywriting Templates */}
       <section className="space-y-4">
         <div className="flex items-center gap-2.5">
           <Megaphone className="h-4 w-4 text-amber-400" />
@@ -867,7 +895,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
               v{APP_VERSION} 多平台推荐文案模板（点击一键复制）
             </h2>
             <p className="text-xs text-zinc-400">
-              已全面同步至 v{APP_VERSION}（三款 @4x 定稿花色、每日 Token 喂食三形态、凌晨 0:00 重置、自定义起名「{petProfile.petName}」、macOS & Windows 11 双端上线）。
+              已全面同步至 v{APP_VERSION}（三款 @4x 花色、自动养成 + 手动档随时切三形态、自定义起名「{petProfile.petName}」、胖猫小碎步跑姿优化、macOS & Windows 11 双端同步）。
             </p>
           </div>
         </div>

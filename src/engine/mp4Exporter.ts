@@ -1,6 +1,6 @@
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import { MenuBarTheme, PetBodyMorph, ToyType } from '../types/catOnDuty';
-import { SpriteBank } from './catRenderer';
+import { V6AtlasBank } from './v6AtlasRenderer';
 import {
   PromoSceneStyle,
   renderMenuBarPromoFrame,
@@ -45,7 +45,7 @@ export async function isWebCodecsMp4Supported(
 }
 
 export async function generateMenuBarMp4(
-  bank: SpriteBank,
+  bank: V6AtlasBank,
   options: {
     width: number;
     height: number;

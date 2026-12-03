@@ -70,7 +70,7 @@ export const PET_STAGES: readonly PetStageMeta[] = [
     sampleTokens: 118_000_000,
     rangeLabel: '≥ 100M',
     summary: '今日狂炫过亿 Token 吃成的软糯大猫球，明天 0:00 重新变回小奶猫',
-    quirk: '步频 0.62× · 小短腿慢走 · 玩具 0.76×',
+    quirk: '步频 0.74× · 软糯小碎步 · 玩具 0.76×',
   },
 ] as const;
 
@@ -104,6 +104,14 @@ export function sanitizeBreed(raw: unknown): PetBreedId {
   return 'classic';
 }
 
+export function sanitizeStage(raw: unknown): PetStage {
+  const n = typeof raw === 'number' ? raw : Number(raw);
+  if (n === 1 || n === 2 || n === 3) {
+    return n;
+  }
+  return 2;
+}
+
 export function getBreedMeta(breed: PetBreedId): PetBreedMeta {
   return PET_BREEDS.find((b) => b.id === breed) ?? PET_BREEDS[0];
 }
@@ -125,6 +133,7 @@ export function createDefaultPetProfile(nowMs = Date.now()): PetProfileState {
     petName: PET_DEFAULT_NAME,
     breed: 'classic',
     growthEnabled: true,
+    manualStage: 2,
     todayTokens: 0,
     totalTokensAllTime: 0,
     todayDate: getLocalDateString(nowMs),
@@ -162,7 +171,8 @@ export function normalizePetProfile(raw: unknown, nowMs = Date.now()): PetProfil
   const todayTokens = sameDay ? clampTokens(rawToday) : 0;
   const totalTokensAllTime = Math.max(todayTokens, clampTokens(rawTotal));
   const growthEnabled = typeof obj.growthEnabled === 'boolean' ? obj.growthEnabled : true;
-  const currentStage = growthEnabled ? stageForTokens(todayTokens) : 2;
+  const manualStage = sanitizeStage(obj.manualStage);
+  const currentStage = growthEnabled ? stageForTokens(todayTokens) : manualStage;
 
   const rawStages = Array.isArray(obj.unlockedStages) ? obj.unlockedStages : [];
   const stageSet = new Set<PetStage>([currentStage]);
@@ -177,6 +187,7 @@ export function normalizePetProfile(raw: unknown, nowMs = Date.now()): PetProfil
     petName: sanitizePetName(obj.petName),
     breed: sanitizeBreed(obj.breed),
     growthEnabled,
+    manualStage,
     todayTokens,
     totalTokensAllTime,
     todayDate: today,
@@ -209,7 +220,7 @@ function withUnlockedStage(unlocked: PetStage[], stage: PetStage): PetStage[] {
 export function rolloverIfNewDay(profile: PetProfileState, nowMs = Date.now()): PetProfileState {
   const today = getLocalDateString(nowMs);
   if (profile.todayDate === today) return profile;
-  const nextStage: PetStage = profile.growthEnabled ? 1 : 2;
+  const nextStage: PetStage = profile.growthEnabled ? 1 : profile.manualStage;
   return {
     ...profile,
     todayDate: today,
@@ -233,7 +244,7 @@ export function addFeedTokens(
   const safeDelta = clampTokens(deltaTokens);
   const nextToday = rolled.todayTokens + safeDelta;
   const nextAllTime = Math.max(nextToday, rolled.totalTokensAllTime + safeDelta);
-  const nextStage = rolled.growthEnabled ? stageForTokens(nextToday) : 2;
+  const nextStage = rolled.growthEnabled ? stageForTokens(nextToday) : rolled.manualStage;
 
   return {
     ...rolled,
@@ -258,7 +269,7 @@ export function setTodayTokensDirect(
   const nextToday = clampTokens(targetTokens);
   const delta = Math.max(0, nextToday - rolled.todayTokens);
   const nextAllTime = Math.max(nextToday, rolled.totalTokensAllTime + delta);
-  const nextStage = rolled.growthEnabled ? stageForTokens(nextToday) : 2;
+  const nextStage = rolled.growthEnabled ? stageForTokens(nextToday) : rolled.manualStage;
 
   return {
     ...rolled,
@@ -292,7 +303,7 @@ export function syncHostTodayTokens(
 
   const positiveDelta = dateChanged ? nextToday : Math.max(0, nextToday - profile.todayTokens);
   const nextAllTime = Math.max(nextToday, profile.totalTokensAllTime + positiveDelta);
-  const nextStage = profile.growthEnabled ? stageForTokens(nextToday) : 2;
+  const nextStage = profile.growthEnabled ? stageForTokens(nextToday) : profile.manualStage;
 
   return {
     ...profile,
@@ -309,7 +320,7 @@ export function syncHostTodayTokens(
  */
 export function resetTodayFeeding(profile: PetProfileState, nowMs = Date.now()): PetProfileState {
   const today = getLocalDateString(nowMs);
-  const nextStage: PetStage = profile.growthEnabled ? 1 : 2;
+  const nextStage: PetStage = profile.growthEnabled ? 1 : profile.manualStage;
   return {
     ...profile,
     todayDate: today,
@@ -338,14 +349,15 @@ export function stepPetActivityTick(
 
 /**
  * Live body morph driven by today's fed tokens (`<20M -> Lv.1`, `20M~100M -> Lv.2`, `>=100M -> Lv.3`).
- * When `growthEnabled` is false, locks cleanly to Lv.2 标准成年猫.
+ * When `growthEnabled` is false, renders the user-selected `manualStage` (1, 2, or 3).
  */
 export function computeBodyMorph(
   todayTokens: number,
   growthEnabled: boolean,
-  breed: PetBreedId
+  breed: PetBreedId,
+  manualStage: PetStage = 2
 ): PetBodyMorph {
-  const stage: PetStage = growthEnabled ? stageForTokens(todayTokens) : 2;
+  const stage: PetStage = growthEnabled ? stageForTokens(todayTokens) : manualStage;
   return buildStagePreviewMorph(stage, breed);
 }
 
@@ -369,7 +381,7 @@ export function buildStagePreviewMorph(
       stage: 3,
       chubFactor: 1.0,
       breed,
-      runSpeedScale: 0.62,
+      runSpeedScale: 0.74,
       showSweatDrop: false,
       breathAmplitude: 0.6,
       extraWidthPt: 4,
@@ -396,7 +408,12 @@ export function derivePetStatus(
       ? clampTokens(overrideTodayTokens)
       : profile.todayTokens;
 
-  const morph = computeBodyMorph(activeTodayTokens, profile.growthEnabled, profile.breed);
+  const morph = computeBodyMorph(
+    activeTodayTokens,
+    profile.growthEnabled,
+    profile.breed,
+    profile.manualStage
+  );
   const stageMeta = getStageMeta(morph.stage);
   const breedMeta = getBreedMeta(profile.breed);
   const moodLine = buildMoodLine(profile.petName, morph.stage, catState, profile.growthEnabled);
@@ -457,7 +474,7 @@ function buildMoodLine(
   growthEnabled: boolean
 ): string {
   if (!growthEnabled) {
-    return `${name}已锁定标准成年猫形态，专心值班亮灯`;
+    return `${name}当前为手动档（Lv.${stage} ${getStageMeta(stage).title}），后台仍在记录今日 Token`;
   }
   if (catState === 'busy') {
     if (stage === 1) return `${name}还是蹦蹦跳跳的小奶猫，边追玩具边干饭攒 Token`;

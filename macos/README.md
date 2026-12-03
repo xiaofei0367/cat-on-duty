@@ -1,4 +1,4 @@
-# Cat on Duty v5.3.0 — macOS 菜单栏原生外壳 (`CatOnDuty.Mac`)
+# Cat on Duty v5.3.1 — macOS 菜单栏原生外壳 (`CatOnDuty.Mac`)
 
 与 Windows 11 桌面悬浮窗外壳（`windows/CatOnDuty.Win/`）共享同一份前端渲染与五态状态机内核（`dist/index.html?widget=1`），但尊重 macOS 原生体验：**小猫直接住在顶部菜单栏（`NSStatusItem`）里，不弹桌面悬浮窗，也没有 Dock 图标（`LSUIElement = true`）。**
 
@@ -14,12 +14,12 @@
   1. 环境变量 `CAT_ON_DUTY_DIST`
   2. `.app` 内置 `Contents/Resources/dist`
   3. 从可执行文件与当前工作目录向上自动查找 `dist/index.html`
-- **v5.3.0 全天 Token 扫描 + 00:00 自动重置 (`WorkBuddyMonitor.swift`)**：
+- **v5.3.1 全天 Token 扫描 + 00:00 自动重置 (`WorkBuddyMonitor.swift`)**：
   - 通过 `NSWorkspace` + Darwin `proc_listallpids`/`proc_pidpath` 检测主 `WorkBuddy` 进程（排除 `workbuddy-cua` / `workbuddy-cu`）。
   - 启动时全量扫描当日修改过的 `~/.workbuddy/projects/*/*.jsonl` 并按 `message.id` / `requestId` 去重累加当日总 Token（含输入、输出与缓存），随后以 O(delta) 字节偏移量增量轮询；跨过本地凌晨 00:00 自动归零重置回 Lv.1 小奶猫。
-- **v5.3.0 三形态成长、3 款定稿花色与档案持久化 (`PetProfileStore.swift`)**：
+- **v5.3.1 三形态自动养成 + 手动档、自定义取名与档案持久化 (`PetProfileStore.swift`)**：
   - 前端作为唯一渲染与档案引擎，macOS 外壳将 `petProfileSync` 原子落盘至 `~/Library/Application Support/CatOnDuty/pet-profile.json`，并在启动首次 `ready` 时回放恢复。
-  - 菜单栏下拉菜单实时显示当前体型（`Lv.1 小奶猫 / Lv.2 标准成年猫 / Lv.3 糯米大猫球`）与今日投喂 Token，提供「品种花色」（经典剪影 / 奶牛猫 / 三花）、「每日成长变形（Token 喂食）」开关与「追逐玩具」（毛线球 / 小鱼干 / 蝴蝶 / 激光绿点 / 纸飞机）快捷切换。
+  - 菜单栏下拉菜单实时显示当前体型（`Lv.1 小奶猫 / Lv.2 标准成年猫 / Lv.3 糯米大猫球`）与今日投喂 Token，提供「品种花色」（经典剪影 / 奶牛猫 / 三花）、「给小猫取名…」、「体型形态」（自动养成 / 手动切换 Lv.1~3）与「追逐玩具」（毛线球 / 小鱼干 / 蝴蝶 / 激光绿点 / 纸飞机）快捷切换。
 - **与 Windows 端 100% 统一的双向协议**：
   - URL 查询参数用 `sleepAfter`，运行时回推 `config` 消息用 `sleepAfterSec`。
   - 宿主 → 页面：`signal`（含 `todayTotalTokens` 与 `todayDate`）/ `config` / `petProfile` / `petAction` / `triggerStretch`。

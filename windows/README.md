@@ -1,4 +1,4 @@
-# Windows 11 桌面挂件外壳（CatOnDuty.Win · v5.3.0）
+# Windows 11 桌面挂件外壳（CatOnDuty.Win · v5.3.1）
 
 > 极简 C# / WPF + WebView2 外壳：**不实现任何动画与状态机**，只负责载入仓库根的 `dist/`、扫本机 WorkBuddy 当日日志与活动信号喂给前端、并把前端的拖动/右键请求翻译成原生窗口操作。
 
@@ -11,7 +11,7 @@
 
 ## 0. 直接用或源码构建
 
-- **体验最新 v5.3.0**（含每日 Token 喂食三形态变形与 `@4x` 图集）：请按下方第 1 节在 Windows 11 上运行 `npm run build` 与 `dotnet publish` 打包。
+- **体验最新 v5.3.1**（含每日 Token 自动长胖 + 手动切三形态、自定义取名与 `@4x` 图集）：请按下方第 1 节在 Windows 11 上运行 `npm run build` 与 `dotnet publish` 打包。
 - 历史免编译包归档：[`windows/release/CatOnDuty-v5.2.2-win-x64.zip`](release/CatOnDuty-v5.2.2-win-x64.zip)（解压到 `%LOCALAPPDATA%\CatOnDuty\`，需让 `dist/` 与 `CatOnDuty.exe` 同级）。
 
 要求：Windows 10 1809+ / Windows 11；系统需有 .NET 8 **Desktop** Runtime 与 WebView2 Runtime（Win11 自带，Win10 可能需另行安装）。
@@ -107,10 +107,10 @@ SetVirtualHostNameToFolderMapping("catonduty.local", distPath, Allow)
 | 信号 | 取法 |
 |---|---|
 | 进程是否在跑 | `Process.GetProcessesByName("WorkBuddy")` 数量 > 0。实测本机同时有 11~13 个同名进程（多进程架构），**不要试图区分主进程/渲染进程**，也不要把 `workbuddy-cua` / `workbuddy-cu` 算进来 |
-| 当日总 Token（v5.3.0） | 启动及跨本地 00:00 时扫描 `%USERPROFILE%\.workbuddy\projects\*\*.jsonl` 中当日修改过的全部日志，按 `message.id`/`requestId` 去重累加当日总 Token（含输入、输出、缓存），随后按字节偏移量做 O(delta) 增量读取 |
+| 当日总 Token（v5.3.1） | 启动及跨本地 00:00 时扫描 `%USERPROFILE%\.workbuddy\projects\*\*.jsonl` 中当日修改过的全部日志，按 `message.id`/`requestId` 去重累加当日总 Token（含输入、输出、缓存），随后按字节偏移量做 O(delta) 增量读取 |
 | 会话活跃度 | 取最近修改的前 6 个会话日志最新状态，结合增量 Token、工具调用尾状态与写入新鲜度实时判定 `isActive` 与 `tailType` |
 
-判定规则（与 macOS v5.3.0 一致，**fail-closed：默认当忙**）：
+判定规则（与 macOS v5.3.1 一致，**fail-closed：默认当忙**）：
 
 - `type ∈ {function_call, function_call_result, reasoning_text}` 或其它非 `message` → `busy`，且**不参与收尾判定**
 - `type=message` 且 `role=user` → 立即 `busy`

@@ -7,12 +7,13 @@ struct PetProfileSummary {
     let petName: String
     let breed: String
     let growthEnabled: Bool
+    let manualStage: Int
     let todayTokens: Int64
     let totalTokensAllTime: Int64
     let todayDate: String
 
     var stage: Int {
-        if !growthEnabled { return 2 }
+        if !growthEnabled { return manualStage }
         if todayTokens < Self.stage2ThresholdTokens { return 1 }
         if todayTokens < Self.stage3ThresholdTokens { return 2 }
         return 3
@@ -38,6 +39,7 @@ struct PetProfileSummary {
         petName: "小煤球",
         breed: "classic",
         growthEnabled: true,
+        manualStage: 2,
         todayTokens: 0,
         totalTokensAllTime: 0,
         todayDate: WorkBuddyMonitor.localDateString(for: Date())
@@ -48,6 +50,7 @@ struct PetProfileSummary {
             petName: petName,
             breed: breed,
             growthEnabled: growthEnabled,
+            manualStage: manualStage,
             todayTokens: max(0, tokens),
             totalTokensAllTime: max(totalTokensAllTime, tokens),
             todayDate: date
@@ -55,12 +58,13 @@ struct PetProfileSummary {
     }
 
     func formatMenuHeader() -> String {
-        "\(petName) · \(breedLabel) · Lv.\(stage) \(stageTitle)"
+        let modeSuffix = growthEnabled ? "" : "（手动档）"
+        return "\(petName) · \(breedLabel) · Lv.\(stage) \(stageTitle)\(modeSuffix)"
     }
 
     func formatTokenLine() -> String {
         if !growthEnabled {
-            return "今日投喂 \(Self.formatCompactTokens(todayTokens)) · 变形已锁定（标准成年猫）"
+            return "手动固定 Lv.\(stage) \(stageTitle)（今日已用 \(Self.formatCompactTokens(todayTokens))）"
         }
         let targetHint: String
         if todayTokens < Self.stage2ThresholdTokens {
@@ -176,6 +180,8 @@ final class PetProfileStore {
         let breed = validBreeds.contains(rawBreed) ? rawBreed : "classic"
 
         let growthEnabled = (dict["growthEnabled"] as? Bool) ?? true
+        let rawManualStage = Int(parseInt64(dict["manualStage"]) ?? 2)
+        let manualStage = (1...3).contains(rawManualStage) ? rawManualStage : 2
         let todayKey = WorkBuddyMonitor.localDateString(for: Date())
         let storedDate = (dict["todayDate"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? todayKey
 
@@ -190,6 +196,7 @@ final class PetProfileStore {
             petName: petName,
             breed: breed,
             growthEnabled: growthEnabled,
+            manualStage: manualStage,
             todayTokens: todayTokens,
             totalTokensAllTime: totalTokensAllTime,
             todayDate: todayKey

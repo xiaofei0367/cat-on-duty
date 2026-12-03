@@ -8,7 +8,9 @@ import {
   normalizeToy,
   PetBreedId,
   PetProfileState,
+  PetStage,
   SleepAfterSec,
+  StageModeSelection,
   STRETCH_DURATION_SEC,
   StretchMode,
   ToyType,
@@ -22,6 +24,7 @@ import {
   resetTodayFeeding,
   sanitizeBreed,
   sanitizePetName,
+  sanitizeStage,
   saveLocalPetProfile,
   setTodayTokensDirect,
   stepPetActivityTick,
@@ -392,6 +395,35 @@ export function useCatStateMachine() {
     [updatePetProfile]
   );
 
+  const setStageMode = useCallback(
+    (mode: StageModeSelection) => {
+      setPreviewTokens(null);
+      const now = Date.now();
+      if (mode === 'auto') {
+        updatePetProfile((prev) => ({
+          ...prev,
+          growthEnabled: true,
+          lastUpdatedAt: now,
+        }));
+        return;
+      }
+      const stage = sanitizeStage(mode);
+      updatePetProfile((prev) => {
+        const unlocked = prev.unlockedStages.includes(stage)
+          ? prev.unlockedStages
+          : ([...prev.unlockedStages, stage].sort((a, b) => a - b) as PetStage[]);
+        return {
+          ...prev,
+          growthEnabled: false,
+          manualStage: stage,
+          unlockedStages: unlocked,
+          lastUpdatedAt: now,
+        };
+      });
+    },
+    [updatePetProfile]
+  );
+
   const setTodayTokens = useCallback(
     (tokens: number) => {
       setPreviewTokens(null);
@@ -466,6 +498,7 @@ export function useCatStateMachine() {
     setPetName,
     setPetBreed,
     setGrowthEnabled,
+    setStageMode,
     setTodayTokens,
     feedTokens,
     resetTodayMidnight,
