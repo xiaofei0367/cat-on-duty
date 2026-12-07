@@ -112,11 +112,11 @@ SetVirtualHostNameToFolderMapping("catonduty.local", distPath, Allow)
 → https://catonduty.local/index.html?widget=1&scale=1.5&theme=dark&toy=yarn&glass=1&sleepAfter=180
 ```
 
-**绝不能改成 `file://`**——会被 CORS 拦死，`sprites/` 与 `assets/` 全 404，表现为窗口有猫的轮廓但图全裂。
+**绝不能改成 `file://`**——会被 CORS 拦死，精灵图目录与打包静态资源目录全 404，表现为窗口有猫的轮廓但图全裂。
 
 ## 10. 改完代码不生效
 
-- 前端改动：要重新 `npm run build`，再把新的 `dist/` 覆盖到安装目录；`dist` 是构建产物，不在仓库里。
+- 前端改动：要重新 `npm run build`，再把新的前端构建产物目录覆盖到安装目录；`dist` 是构建产物，不在仓库里。
 - 外壳改动：要重新 publish，再覆盖到 `%LOCALAPPDATA%\CatOnDuty\`。**注意磁盘上残留的旧 `CatOnDuty.exe` 可能仍在运行**，先 `taskkill /F /IM CatOnDuty.exe`，否则文件被占用复制失败或复制了但跑的是旧进程。
 - 桌面图标不刷新：见第 6 条。
 

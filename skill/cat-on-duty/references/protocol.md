@@ -1,30 +1,30 @@
 # Cat on Duty v6.0 前端构建与外壳对接规格
 
 - **源码仓库**：`https://github.com/xiaofei0367/cat-on-duty.git`（分支 `main`）
-- **版本确认**：`package.json` `version = "6.0.0"`；源码常量 `APP_VERSION = '6.0'`（`src/types/catOnDuty.ts:1`）
-- **构建产物目录**：仓库根 `dist/`（`npm install && npm run build` 生成，未入库）
-- **本文档依据**：全部协议字段、类型、默认值、校验逻辑与路径均提取自实际源码及 `tsc && vite build` 生成的 `dist/` 产物。
+- **版本确认**：`package.json` `version = "6.0.0"`；源码常量 `APP_VERSION = '6.0'`（源码 `catOnDuty.ts:1`）
+- **构建产物目录**：仓库根目录下的前端构建产物目录（`npm install && npm run build` 生成，目录名 `dist`，未入库）
+- **本文档依据**：全部协议字段、类型、默认值、校验逻辑与路径均提取自实际源码及 `tsc && vite build` 生成的前端构建产物。
 
 ---
 
 ## A. URL query 参数全表
 
-前端仅在两处调用 `new URLSearchParams(window.location.search)`：`src/App.tsx:51-53` 与 `src/components/DesktopWidgetView.tsx:69-88`。除 `widget` 在模块加载顶层求值外，其余 5 个参数仅在 `?widget=1` 模式下由 `parseInitialParams()` 在组件挂载时读取一次（存入 `useRef(parseInitialParams()).current`）。
+前端仅在两处调用 `new URLSearchParams(window.location.search)`：源码 `App.tsx:51-53` 与 `DesktopWidgetView.tsx:69-88`。除 `widget` 在模块加载顶层求值外，其余 5 个参数仅在 `?widget=1` 模式下由 `parseInitialParams()` 在组件挂载时读取一次（存入 `useRef(parseInitialParams()).current`）。
 
 | 参数名 | 解析后类型 | 可选值（源码严格校验规则） | 默认值 | 作用 | 出处文件与行号 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `widget` | `boolean`（内部常量 `IS_WIDGET_MODE`） | `'1'`（严格全等）进入桌面挂件模式；其余任意值或省略进入模拟器 | `false`（默认渲染 `SimulatorApp`） | 决定根组件 `App` 渲染 `<DesktopWidgetView />` 还是 `<SimulatorApp />`。在模块顶层求值，不刷新页面无法切换模式 | `src/App.tsx:51-58` |
-| `theme` | `MenuBarTheme` (`'dark' \| 'light'`) | 仅 `sp.get('theme') === 'light'` 生效为 `'light'`；其余均回退 `'dark'` | `'dark'` | 设置初始主题配色（画布前景色与毛玻璃卡片深/浅底色） | `src/components/DesktopWidgetView.tsx:76-77`；类型 `src/types/catOnDuty.ts:8` |
-| `toy` | `ToyType` (`'yarn' \| 'fish'`) | 仅 `sp.get('toy') === 'fish'` 生效为 `'fish'`；其余均回退 `'yarn'` | `'yarn'` | 设置初始追逐/守护玩具（毛线球 `toy_yarn@2x.png` 或小鱼干 `toy_fish@2x.png`） | `src/components/DesktopWidgetView.tsx:76,78`；类型 `src/types/catOnDuty.ts:3` |
-| `scale` | `WinWidgetScale` (`1 \| 1.5 \| 2`) | 经 `Number()` 转换后仅 `1` 或 `2` 采纳对应值；其余（含 `1.5`、缺省或非法数字）落入 `1.5` | `1.5` | 设置挂件倍率。实际画布 CSS 放大倍数为 `zoom = scale * 1.15`（第 376 行），直接决定上报窗口宽高 `totalW`/`totalH` | `src/components/DesktopWidgetView.tsx:76,79-80`；类型 `src/types/catOnDuty.ts:10` |
-| `glass` | `boolean`（对应状态 `glassBackdrop`） | 仅 `'0'`（严格相等）关闭毛玻璃；其余任意值（含 `'1'` 或省略）均为开启 | `true`（省略时 `null !== '0'`） | 控制是否显示毛玻璃圆角卡片背景与内边距（开启 `padX=12, padY=8`；关闭 `padX=4, padY=4`） | `src/components/DesktopWidgetView.tsx:76,81,378-379` |
-| `sleepAfter` | `SleepAfterSec` (`15 \| 60 \| 180 \| 300`) | 经 `Number()` 转换后仅白名单 `15 \| 60 \| 180 \| 300` 生效；其余回退默认值 | `180`（`DEFAULT_SLEEP_AFTER_SEC`） | 设置处于 `idle` 状态多久（秒）后触发 `stretchToSleep` 进入 `sleep`。（注意：与 `config` 消息中的字段名 `sleepAfterSec` 不同） | `src/components/DesktopWidgetView.tsx:76,82-86`；类型与常量 `src/types/catOnDuty.ts:11,29` |
+| `widget` | `boolean`（内部常量 `IS_WIDGET_MODE`） | `'1'`（严格全等）进入桌面挂件模式；其余任意值或省略进入模拟器 | `false`（默认渲染 `SimulatorApp`） | 决定根组件 `App` 渲染 `<DesktopWidgetView />` 还是 `<SimulatorApp />`。在模块顶层求值，不刷新页面无法切换模式 | `App.tsx:51-58` |
+| `theme` | `MenuBarTheme` (`'dark' \| 'light'`) | 仅 `sp.get('theme') === 'light'` 生效为 `'light'`；其余均回退 `'dark'` | `'dark'` | 设置初始主题配色（画布前景色与毛玻璃卡片深/浅底色） | `DesktopWidgetView.tsx:76-77`；类型 `catOnDuty.ts:8` |
+| `toy` | `ToyType` (`'yarn' \| 'fish'`) | 仅 `sp.get('toy') === 'fish'` 生效为 `'fish'`；其余均回退 `'yarn'` | `'yarn'` | 设置初始追逐/守护玩具（毛线球 `toy_yarn@2x.png` 或小鱼干 `toy_fish@2x.png`） | `DesktopWidgetView.tsx:76,78`；类型 `catOnDuty.ts:3` |
+| `scale` | `WinWidgetScale` (`1 \| 1.5 \| 2`) | 经 `Number()` 转换后仅 `1` 或 `2` 采纳对应值；其余（含 `1.5`、缺省或非法数字）落入 `1.5` | `1.5` | 设置挂件倍率。实际画布 CSS 放大倍数为 `zoom = scale * 1.15`（第 376 行），直接决定上报窗口宽高 `totalW`/`totalH` | `DesktopWidgetView.tsx:76,79-80`；类型 `catOnDuty.ts:10` |
+| `glass` | `boolean`（对应状态 `glassBackdrop`） | 仅 `'0'`（严格相等）关闭毛玻璃；其余任意值（含 `'1'` 或省略）均为开启 | `true`（省略时 `null !== '0'`） | 控制是否显示毛玻璃圆角卡片背景与内边距（开启 `padX=12, padY=8`；关闭 `padX=4, padY=4`） | `DesktopWidgetView.tsx:76,81,378-379` |
+| `sleepAfter` | `SleepAfterSec` (`15 \| 60 \| 180 \| 300`) | 经 `Number()` 转换后仅白名单 `15 \| 60 \| 180 \| 300` 生效；其余回退默认值 | `180`（`DEFAULT_SLEEP_AFTER_SEC`） | 设置处于 `idle` 状态多久（秒）后触发 `stretchToSleep` 进入 `sleep`。（注意：与 `config` 消息中的字段名 `sleepAfterSec` 不同） | `DesktopWidgetView.tsx:76,82-86`；类型与常量 `catOnDuty.ts:11,29` |
 
 ---
 
 ## B. 前端接收的消息协议（宿主 → 页面）
 
-出处：`src/components/DesktopWidgetView.tsx:20-67, 188-246, 323-374`。
+出处：源码 `DesktopWidgetView.tsx:20-67, 188-246, 323-374`。
 
 ### B.1 接入通道与反序列化规则
 
@@ -69,11 +69,11 @@ v6.0 收窄聚焦成熟稳定的 **WorkBuddy** 监听通道：
 
 ### B.4 `type: "config"` 的 `payload` 字段
 
-接口为 `HostConfigPayload`（`src/components/DesktopWidgetView.tsx:29-35`），完整字段、校验与副作用见 **E 节**。
+接口为 `HostConfigPayload`（源码 `DesktopWidgetView.tsx:29-35`），完整字段、校验与副作用见 **E 节**。
 
 ### B.5 `type: "triggerStretch"` 的字段与语义
 
-定义于 `src/components/DesktopWidgetView.tsx:235-246, 358-360`：
+定义于源码 `DesktopWidgetView.tsx:235-246, 358-360`：
 
 | 字段名 | 类型 | 可选值与默认归一化 | 源码语义 |
 | :--- | :--- | :--- | :--- |
@@ -85,7 +85,7 @@ v6.0 收窄聚焦成熟稳定的 **WorkBuddy** 监听通道：
 
 ## C. 前端主动发出的 `window.chrome.webview.postMessage` 完整列表
 
-全仓库仅 `src/components/DesktopWidgetView.tsx` 定义了封装函数 `postToHost`（内部调用 `window.chrome?.webview?.postMessage(payload)` 或 `window.webkit?.messageHandlers?.catOnDuty?.postMessage(payload)`）。主动外发消息共 **5 种**：
+全仓库仅 `DesktopWidgetView.tsx` 定义了封装函数 `postToHost`（内部调用 `window.chrome?.webview?.postMessage(payload)` 或 `window.webkit?.messageHandlers?.catOnDuty?.postMessage(payload)`）。主动外发消息共 **5 种**：
 
 | 消息 `type` | 触发时机 | 完整携带字段（JSON 结构） | 字段类型与注意事项 |
 | :--- | :--- | :--- | :--- |
@@ -97,7 +97,7 @@ v6.0 收窄聚焦成熟稳定的 **WorkBuddy** 监听通道：
 
 ### 附：`state` 消息上报尺寸速查表（源码公式精确计算）
 
-常量来源：`src/types/catOnDuty.ts:21-25`（`BAR_H = 18`、`BUSY_W = 56`、`IDLE_W = 38`、`STRETCH_W = 38`、`SLEEP_W = 38`）；`widthForState()` 定义于 `src/engine/catRenderer.ts:91-103`；边距公式定义于 `DesktopWidgetView.tsx:376-381`（`glassBackdrop ? padX=12, padY=8 : padX=4, padY=4`）。
+常量来源：源码 `catOnDuty.ts:21-25`（`BAR_H = 18`、`BUSY_W = 56`、`IDLE_W = 38`、`STRETCH_W = 38`、`SLEEP_W = 38`）；`widthForState()` 定义于 `catRenderer.ts:91-103`；边距公式定义于 `DesktopWidgetView.tsx:376-381`（`glassBackdrop ? padX=12, padY=8 : padX=4, padY=4`）。
 
 | `scale` | `zoom` (`scale * 1.15`) | `glassBackdrop` | `busy` 建议宽高 (`width × height`) | 非 `busy` 四态建议宽高 (`width × height`) |
 | :--- | :--- | :--- | :--- | :--- |
@@ -114,7 +114,7 @@ v6.0 收窄聚焦成熟稳定的 **WorkBuddy** 监听通道：
 
 ### D.1 `parseSessionTail(jsonlText: string)` 解析规则
 
-出处：`src/engine/jsonlParser.ts:3-65`，返回类型 `ParsedTailResult`（`src/types/catOnDuty.ts:40-46`，含 `tailType`, `matchedLine`, `matchedRecord`, `totalLines`, `validJsonLines`）。
+出处：源码 `jsonlParser.ts:3-65`，返回类型 `ParsedTailResult`（`catOnDuty.ts:40-46`，含 `tailType`, `matchedLine`, `matchedRecord`, `totalLines`, `validJsonLines`）。
 
 1. **尾部字节截断**：定义 `MAX_TAIL_BYTES = 64 * 1024`（65536 字节，第 3 行）。先用 `TextEncoder` 编码为 UTF-8 字节；若超过 64KB，仅切片保留最后 `64 * 1024` 字节再 `TextDecoder` 解码（第 14-19 行）。C# 外壳读取 `.jsonl` 时应保持同等尾部窗口上限（从文件尾 `Seek(-65536, SeekOrigin.End)` 读取）。
 2. **分行过滤**：按 `'\n'` 切分，每行 `.trim()`，过滤空字符串得到 `nonEmptyLines`（第 21-22 行），`totalLines = nonEmptyLines.length`。
@@ -137,25 +137,25 @@ v6.0 收窄聚焦成熟稳定的 **WorkBuddy** 监听通道：
 
 | 常量/参数名 | 默认值 / 表达式 | 单位 | 作用 | 出处文件与行号 |
 | :--- | :--- | :--- | :--- | :--- |
-| `DEFAULT_CALM_AFTER_SEC` | `4.0` | 秒 | 活跃信号消失后保持奔跑的默认冷静时长（`useCatStateMachine` 无历史样本时，及 `DesktopWidgetView` 初始 `calmAfterSecRef`） | `src/types/catOnDuty.ts:27`；`src/components/DesktopWidgetView.tsx:136` |
-| `effectiveCalmAfter`（自适应冷静窗口） | 采样间隔 `0.05 < dtSec < 30`；保留最近 `6` 个样本（`slice(-5)` 追加）；`Math.min(Math.max(avg * 1.5 + 1.0, 1.5), 8.0)` | 秒 | 模拟器状态机根据 `.jsonl` 写入频率动态调整冷静期（钳制在 `[1.5, 8.0]` 秒）；C# 外壳可复用此算法算好后通过 `signal.effectiveCalmAfterSec` 下发 | `src/hooks/useCatStateMachine.ts:139-161` |
-| `effectiveCalmAfterSec` 接收钳制区间 | `[1.0, 90.0]`（越界静默忽略） | 秒 | `DesktopWidgetView.pushSignal` 对宿主下发冷静时长的合法范围校验（v5.2 放宽至 90s 以兼容豆包工作防断流） | `src/components/DesktopWidgetView.tsx` |
-| `STRETCH_DURATION_SEC` | `2.6` | 秒 | `stretchToSit` 与 `stretchToSleep` 伸懒腰转场标准总时长 | `src/types/catOnDuty.ts:28`；`src/components/CatLampCanvas.tsx:122` |
-| 伸懒腰墙钟兜底超时 | `(STRETCH_DURATION_SEC + 0.15) * 1000` = `2750` | 毫秒 | 防止 WebView 后台节流 `requestAnimationFrame` 时卡死在伸展态，由定时循环强制调用 `finishStretch` | `src/hooks/useCatStateMachine.ts:172`；`src/components/DesktopWidgetView.tsx:257` |
-| `DEFAULT_SLEEP_AFTER_SEC` | `180`（可选 `15 \| 60 \| 180 \| 300`） | 秒 | 处于 `idle` 状态超过该时长后自动进入 `stretchToSleep` → `sleep` | `src/types/catOnDuty.ts:11,29`；`src/components/DesktopWidgetView.tsx:308-311` |
-| 挂件状态机采样周期 | `200` | 毫秒 | `DesktopWidgetView` 内部 `setInterval` 驱动冷静倒计时、久闲入睡与伸懒腰兜底 | `src/components/DesktopWidgetView.tsx:318` |
-| 模拟器状态机采样周期 | `250` | 毫秒 | `useCatStateMachine` 内部 `setInterval(runSampleActivity, 250)` | `src/hooks/useCatStateMachine.ts:285` |
-| 渲染固定步长 `stepMs` / 帧上限 `dt` | `1000 / 60`（约 `16.67`） / 单帧 `dt <= 100` | 毫秒 | `CatLampCanvas` 以固定 60fps 累加器推进 `AnimationClock` | `src/components/CatLampCanvas.tsx:77,85,92` |
-| 奔跑减速收尾窗口 `settleWindow` | `0.65` | 秒 | 当 `calmCountdown <= 0.65` 时平滑递增 `busySettleRef`（阻尼 `0.16`），速度因子降至 `1 - 0.72 = 0.28`，自然刹车衔接 `fromRun` 伸懒腰 | `src/components/CatLampCanvas.tsx:99-116` |
-| 奔跑换帧节拍 `chaseTick` | 阈值 `5`（60fps 下全速 `12fps`，6 帧循环） | ticks | 每累积 `chaseTick >= 5` 推进 `chaseFrame = (chaseFrame + 1) % 6` | `src/components/CatLampCanvas.tsx:113-116` |
-| 蹲坐眨眼周期 `blinkPhase` | 周期 `3.2`（`> 2.98` 即末尾 `0.22` 闭眼） | 秒 | `idle` 态 `clock.idleTime % 3.2 > 2.98` 切换 `sitBlink` | `src/components/CatLampCanvas.tsx:184-185` |
-| 入睡 `z` 淡入时长 | `0.55` | 秒 | `renderSleepingFrame` 中入睡后前 `0.55s` 平滑淡入漂浮 `z` | `src/engine/catRenderer.ts:385` |
+| `DEFAULT_CALM_AFTER_SEC` | `4.0` | 秒 | 活跃信号消失后保持奔跑的默认冷静时长（`useCatStateMachine` 无历史样本时，及 `DesktopWidgetView` 初始 `calmAfterSecRef`） | `catOnDuty.ts:27`；`DesktopWidgetView.tsx:136` |
+| `effectiveCalmAfter`（自适应冷静窗口） | 采样间隔 `0.05 < dtSec < 30`；保留最近 `6` 个样本（`slice(-5)` 追加）；`Math.min(Math.max(avg * 1.5 + 1.0, 1.5), 8.0)` | 秒 | 模拟器状态机根据 `.jsonl` 写入频率动态调整冷静期（钳制在 `[1.5, 8.0]` 秒）；C# 外壳可复用此算法算好后通过 `signal.effectiveCalmAfterSec` 下发 | `useCatStateMachine.ts:139-161` |
+| `effectiveCalmAfterSec` 接收钳制区间 | `[1.0, 90.0]`（越界静默忽略） | 秒 | `DesktopWidgetView.pushSignal` 对宿主下发冷静时长的合法范围校验（v5.2 放宽至 90s 以兼容豆包工作防断流） | `DesktopWidgetView.tsx` |
+| `STRETCH_DURATION_SEC` | `2.6` | 秒 | `stretchToSit` 与 `stretchToSleep` 伸懒腰转场标准总时长 | `catOnDuty.ts:28`；`CatLampCanvas.tsx:122` |
+| 伸懒腰墙钟兜底超时 | `(STRETCH_DURATION_SEC + 0.15) * 1000` = `2750` | 毫秒 | 防止 WebView 后台节流 `requestAnimationFrame` 时卡死在伸展态，由定时循环强制调用 `finishStretch` | `useCatStateMachine.ts:172`；`DesktopWidgetView.tsx:257` |
+| `DEFAULT_SLEEP_AFTER_SEC` | `180`（可选 `15 \| 60 \| 180 \| 300`） | 秒 | 处于 `idle` 状态超过该时长后自动进入 `stretchToSleep` → `sleep` | `catOnDuty.ts:11,29`；`DesktopWidgetView.tsx:308-311` |
+| 挂件状态机采样周期 | `200` | 毫秒 | `DesktopWidgetView` 内部 `setInterval` 驱动冷静倒计时、久闲入睡与伸懒腰兜底 | `DesktopWidgetView.tsx:318` |
+| 模拟器状态机采样周期 | `250` | 毫秒 | `useCatStateMachine` 内部 `setInterval(runSampleActivity, 250)` | `useCatStateMachine.ts:285` |
+| 渲染固定步长 `stepMs` / 帧上限 `dt` | `1000 / 60`（约 `16.67`） / 单帧 `dt <= 100` | 毫秒 | `CatLampCanvas` 以固定 60fps 累加器推进 `AnimationClock` | `CatLampCanvas.tsx:77,85,92` |
+| 奔跑减速收尾窗口 `settleWindow` | `0.65` | 秒 | 当 `calmCountdown <= 0.65` 时平滑递增 `busySettleRef`（阻尼 `0.16`），速度因子降至 `1 - 0.72 = 0.28`，自然刹车衔接 `fromRun` 伸懒腰 | `CatLampCanvas.tsx:99-116` |
+| 奔跑换帧节拍 `chaseTick` | 阈值 `5`（60fps 下全速 `12fps`，6 帧循环） | ticks | 每累积 `chaseTick >= 5` 推进 `chaseFrame = (chaseFrame + 1) % 6` | `CatLampCanvas.tsx:113-116` |
+| 蹲坐眨眼周期 `blinkPhase` | 周期 `3.2`（`> 2.98` 即末尾 `0.22` 闭眼） | 秒 | `idle` 态 `clock.idleTime % 3.2 > 2.98` 切换 `sitBlink` | `CatLampCanvas.tsx:184-185` |
+| 入睡 `z` 淡入时长 | `0.55` | 秒 | `renderSleepingFrame` 中入睡后前 `0.55s` 平滑淡入漂浮 `z` | `catRenderer.ts:385` |
 
 ---
 
 ## E. `config` 同步协议（外壳 → 前端）
 
-出处：`src/components/DesktopWidgetView.tsx:29-35, 219-233`；类型定义 `src/types/catOnDuty.ts:3, 8, 10, 11, 29`。
+出处：源码 `DesktopWidgetView.tsx:29-35, 219-233`；类型定义 `catOnDuty.ts:3, 8, 10, 11, 29`。
 
 - **消息外层**：`{ "type": "config", "payload": HostConfigPayload }`（或直调 `window.__CAT_ON_DUTY__.setConfig(payload)`）
 - **局部更新语义**：5 个字段均为可选（Partial Patch），仅对传入且通过严格白名单/类型校验的字段生效，非法值与未传字段静默保持原值。
@@ -172,30 +172,30 @@ v6.0 收窄聚焦成熟稳定的 **WorkBuddy** 监听通道：
 
 1. **无本地存储**：与模拟器 `App.tsx` / `useCatStateMachine.ts`（使用 `localStorage` 键 `cat_on_duty_win_widget_v1`、`cat_on_duty_chase_toy`、`cat_on_duty_theme`、`cat_on_duty_sleep_after_sec` 及 `WinWidgetConfig` 中的 `xRatio`/`yRatio`/`pinned`）不同，**`DesktopWidgetView` 完全不读写 `localStorage`**，也不感知窗体坐标或置顶状态。所有用户偏好持久化、窗口定位与贴边吸附均由原生外壳负责，并在启动 URL query 或首次 `config` 消息中同步给前端。
 2. **渲染引擎只读边界（禁止外壳或二次封装修改）**：
-   - `src/engine/catRenderer.ts` 对外导出：`SpriteBank`、`loadSpriteBank()`、`widthForState(state)`、`renderChaseFrame(...)`、`renderSittingFrame(...)`、`renderStretchingFrame(...)`、`renderSleepingFrame(...)`、`generateVerificationPNGs()`。
-   - `src/engine/stretchSprites.ts` 对外导出：布局常量（`STRETCH_SPRITE_W = 28`、`STRETCH_SPRITE_H = 18`、`STRETCH_CANVAS_OFFSET_X = 1.5`、`NATIVE_SPRITE_LOCAL_X = 0.5`、`SIT_TOY_X = 21.0`、`SIT_TOY_ROT = 0.14`、`RUN_END_TOY_X = 29.0`、`RUN_END_TOY_ROT = 0.14`、`SLEEP_TOY_X = 25.4`、`SLEEP_TOY_ROT = -0.18`、`REST_TOY_CGY = 0.85`）、类型 `StretchNativeSprites`，以及函数 `smoothstep`、`drawStretchPoseAtProgress`、`renderStretchTo2xCanvas`、`stretchToyPlacement`、`getStretchSpriteExports`。
+   - 渲染引擎模块 `catRenderer.ts` 对外导出：`SpriteBank`、`loadSpriteBank()`、`widthForState(state)`、`renderChaseFrame(...)`、`renderSittingFrame(...)`、`renderStretchingFrame(...)`、`renderSleepingFrame(...)`、`generateVerificationPNGs()`。
+   - 伸展精灵模块 `stretchSprites.ts` 对外导出：布局常量（`STRETCH_SPRITE_W = 28`、`STRETCH_SPRITE_H = 18`、`STRETCH_CANVAS_OFFSET_X = 1.5`、`NATIVE_SPRITE_LOCAL_X = 0.5`、`SIT_TOY_X = 21.0`、`SIT_TOY_ROT = 0.14`、`RUN_END_TOY_X = 29.0`、`RUN_END_TOY_ROT = 0.14`、`SLEEP_TOY_X = 25.4`、`SLEEP_TOY_ROT = -0.18`、`REST_TOY_CGY = 0.85`）、类型 `StretchNativeSprites`，以及函数 `smoothstep`、`drawStretchPoseAtProgress`、`renderStretchTo2xCanvas`、`stretchToyPlacement`、`getStretchSpriteExports`。
 
 ---
 
 ## F. `dist` 产物结构与虚拟主机映射 404 风险分析
 
-本次 `npm run build`（`tsc && vite build`）零报错通过，产物位于仓库根 `dist/`（约 24 个文件：`dist/sprites/` 下 11 张精灵图、`dist/icons/` 图标、`dist/assets/` 打包资源）。
+本次 `npm run build`（`tsc && vite build`）零报错通过，产物位于仓库根的前端构建产物目录 `dist`（约 24 个文件：精灵图子目录 `sprites` 下 11 张精灵图、图标子目录 `icons`、打包资源子目录 `assets`）。
 
 ### F.1 产物目录与文件清单
 
 ```text
-dist/
+dist（前端构建产物根目录）
 ├── index.html                                                (1,165 B)
-├── assets/
+├── assets（打包静态资源子目录）
 │   ├── index-DQ5Ff_uX.js                                     (388,721 B)  # 主应用与 Canvas 渲染内核
 │   ├── index-D8Lz46yO.css                                    (46,763 B)   # Tailwind v4 打包样式
 │   ├── square_icon_card_1795849798445-Br1p6sOQ.jpg           (411,404 B)  # 仅模拟器 PromoStudio 使用
 │   ├── wide_promo_banner_1795849799542-Dl7T0SXo.jpg          (325,265 B)  # 仅模拟器 PromoStudio 使用
 │   ├── xhs_promo_cover_1795849799607-fkDJn7Wt.jpg            (560,149 B)  # 仅模拟器 PromoStudio 使用
-│   └── aistudio/
-│       ├── d9cc667cb61fcc638bd40e5c0aac8720_24a63151.jpg     (73,493 B)   # 来自 public/ 原始素材，挂件不用
-│       └── __2026-11-29_22.04.48_9125d126.png                (1,893,454 B)# 来自 public/ 原始素材，挂件不用
-└── sprites/                                                  (11 个 @2x 精灵图，挂件运行必需)
+│   └── aistudio（原始素材子目录）
+│       ├── d9cc667cb61fcc638bd40e5c0aac8720_24a63151.jpg     (73,493 B)   # 来自 public 原始素材目录，挂件不用
+│       └── __2026-11-29_22.04.48_9125d126.png                (1,893,454 B)# 来自 public 原始素材目录，挂件不用
+└── sprites（11 个 @2x 精灵图，挂件运行必需）
     ├── cat_run_0@2x.png                                      (760 B)
     ├── cat_run_1@2x.png                                      (765 B)
     ├── cat_run_2@2x.png                                      (758 B)
@@ -211,25 +211,25 @@ dist/
 
 ### F.2 静态资源引用路径形式（构建后实测）
 
-`vite.config.ts:6` 显式配置了 `base: './'`，实际生成的引用路径形式如下：
+`vite.config.ts:6` 显式配置了相对基础路径（`base` 设为当前目录），实际生成的引用路径形式如下：
 
-1. **`dist/index.html`（全部为相对路径 `./...`）**：
-   - `<link rel="icon" type="image/png" href="./sprites/cat_sit_open@2x.png" />`（构建时 Vite 已将源码 `index.html:16` 中的 `/sprites/...` 自动重写为 `./sprites/...`）
-   - `<script type="module" crossorigin src="./assets/index-DQ5Ff_uX.js"></script>`
-   - `<link rel="stylesheet" crossorigin href="./assets/index-D8Lz46yO.css">`
-2. **挂件 Canvas 精灵加载（全部为相对路径 `./sprites/...`）**：
-   - `src/engine/catRenderer.ts:38-52` 的 `SPRITE_FILES` 硬编码为 `'./sprites/cat_run_0@2x.png'` 等 11 个相对路径，在 `dist/assets/index-DQ5Ff_uX.js` 中原样保留。
+1. **构建入口 `index.html`（全部为当前目录相对路径形式）**：
+   - 图标 `<link rel="icon">` 引用 `sprites` 子目录下的 `cat_sit_open@2x.png`（构建时 Vite 已将源码 `index.html:16` 中的根相对路径自动重写为当前目录相对路径）
+   - 模块脚本 `<script type="module" crossorigin>` 引用 `assets` 子目录下的 `index-DQ5Ff_uX.js`
+   - 样式表 `<link rel="stylesheet" crossorigin>` 引用 `assets` 子目录下的 `index-D8Lz46yO.css`
+2. **挂件 Canvas 精灵加载（全部为相对 `sprites` 子目录路径）**：
+   - `catRenderer.ts:38-52` 的 `SPRITE_FILES` 硬编码为指向 `sprites` 子目录下 `cat_run_0@2x.png` 等 11 张图的相对路径，在打包主脚本 `index-DQ5Ff_uX.js` 中原样保留。
 3. **宣传工坊图片（相对 `import.meta.url` 解析）**：
-   - 打包后为 `new URL("xhs_promo_cover_1795849799607-fkDJn7Wt.jpg", import.meta.url).href`，相对 `dist/assets/index-*.js` 同目录加载。
+   - 打包后为 `new URL("xhs_promo_cover_1795849799607-fkDJn7Wt.jpg", import.meta.url).href`，相对打包主脚本 `index-*.js` 所在 `assets` 同目录加载。
 4. **仅存的根绝对路径（仅非挂件模式触发）**：
-   - `src/App.tsx:121` 与 `src/components/Win11WidgetSimulator.tsx:728` 中存在 JSX 字面量 `src="/sprites/cat_sit_open@2x.png"`，在 `dist/assets/index-DQ5Ff_uX.js` 中保留为根绝对路径 `"/sprites/cat_sit_open@2x.png"`。因 `?widget=1` 模式仅渲染 `DesktopWidgetView`，此两处代码不会被执行。
+   - 源码 `App.tsx:121` 与 `Win11WidgetSimulator.tsx:728` 中存在指向站点根下 `sprites` 目录 `cat_sit_open@2x.png` 的 JSX 字面量，在打包主脚本 `index-DQ5Ff_uX.js` 中保留为以根斜杠开头的绝对路径。因 `?widget=1` 模式仅渲染 `DesktopWidgetView`，此两处代码不会被执行。
 
 ### F.3 WebView2 虚拟主机映射加载时的 404 与运行风险点
 
 | 场景 / 风险点 | 是否会 404 / 失败 | 根因与规避要求 |
 | :--- | :--- | :--- |
-| 标准虚拟主机根映射：`SetVirtualHostNameToFolderMapping("catonduty.local", distPath, Allow)` + 加载 `https://catonduty.local/index.html?widget=1&...` | **不会 404**（推荐方案） | `./assets/*` 与 `./sprites/*` 均精准解析到虚拟主机根下的 `assets/` 与 `sprites/`，与 `dist/` 目录结构完全一致。 |
-| 映射到虚拟主机子路径（如 `https://app.local/cat/index.html?widget=1`） | 挂件模式**不会 404**；若误入模拟器模式会触发 1 处 404 | 挂件路径全是 `./assets/` 与 `./sprites/` 可随子目录解析；但模拟器页头 `/sprites/cat_sit_open@2x.png` 会回溯请求根路径导致 404。若无尾斜杠路由重写（如 `/cat/widget` 映射到 `index.html`），所有 `./` 相对路径都会基准错位而 404。 |
-| 直接用 `file:///.../dist/index.html?widget=1` 加载 | **会加载失败（CORS 阻断）** | `dist/index.html` 中 `<script type="module" crossorigin>` 与 `<link rel="stylesheet" crossorigin>` 在 `file://` 协议下受 Chromium 同源策略拦截，必须使用虚拟主机映射通过 `https://` 协议加载。 |
-| 部署拷贝时遗漏 `dist/sprites/` 任一 PNG | **静默空白（无异常抛出）** | `catRenderer.ts:54-61` 的 `loadImage` 在 `img.onerror` 时 `resolve(null)` 而非 reject；若精灵文件 404，Canvas 会静默绘制空白。发布脚本须强制校验 `dist/sprites/` 下 11 个 `@2x.png` 完整存在。 |
-| 打包体积冗余说明 | 无功能风险 | `dist/assets/aistudio/`（~1.97 MB）及 3 张 promo `.jpg`（~1.30 MB）在 `?widget=1` 模式下永不请求；完整拷贝 `dist/` 约 3.7 MB，若需做安装包瘦身可在独立部署目录裁剪，但不得改动仓库源码。 |
+| 标准虚拟主机根映射：`SetVirtualHostNameToFolderMapping("catonduty.local", distPath, Allow)` + 加载 `https://catonduty.local/index.html?widget=1&...` | **不会 404**（推荐方案） | 相对路径资源均精准解析到虚拟主机根下的 `assets` 与 `sprites` 子目录，与前端构建目录 `dist` 结构完全一致。 |
+| 映射到虚拟主机子路径（如 `https://app.local/cat/index.html?widget=1`） | 挂件模式**不会 404**；若误入模拟器模式会触发 1 处 404 | 挂件资源全部采用相对路径，可随子目录解析；但模拟器页头以根斜杠开头的 `cat_sit_open@2x.png` 会回溯请求根路径导致 404。若无尾斜杠路由重写（例如子路径路由直接映射到 `index.html`），所有相对路径都会基准错位而 404。 |
+| 直接用 `file://` 协议加载本地构建入口 `index.html?widget=1` | **会加载失败（CORS 阻断）** | 构建入口 `index.html` 中 `<script type="module" crossorigin>` 与 `<link rel="stylesheet" crossorigin>` 在 `file://` 协议下受 Chromium 同源策略拦截，必须使用虚拟主机映射通过 `https://` 协议加载。 |
+| 部署拷贝时遗漏前端构建目录 `sprites` 子目录中任一 PNG | **静默空白（无异常抛出）** | `catRenderer.ts:54-61` 的 `loadImage` 在 `img.onerror` 时 `resolve(null)` 而非 reject；若精灵文件 404，Canvas 会静默绘制空白。发布脚本须强制校验 `sprites` 子目录下 11 个 `@2x.png` 完整存在。 |
+| 打包体积冗余说明 | 无功能风险 | 构建产物中的 `aistudio` 原始素材子目录（~1.97 MB）及 3 张 promo `.jpg`（~1.30 MB）在 `?widget=1` 模式下永不请求；完整拷贝前端构建目录 `dist` 约 3.7 MB，若需做安装包瘦身可在独立部署目录裁剪，但不得改动仓库源码。 |

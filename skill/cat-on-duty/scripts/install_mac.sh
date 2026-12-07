@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
-# Cat on Duty — macOS 菜单栏版一键安装
+# Cat on Duty — macOS 菜单栏版一键安装（Apple Silicon arm64 预编译包）
 # 用法：
-#   bash scripts/install_mac.sh              # 编译并在 Finder 里打开
-#   bash scripts/install_mac.sh --install    # 编译后自动拷进 /Applications
-#   bash scripts/install_mac.sh --universal  # 编 arm64 + x86_64 通用二进制
-#   CAT_ON_DUTY_SRC=~/foo bash scripts/install_mac.sh   # 指定源码目录
+#   bash scripts/install_mac.sh              # 下载预编译包并安装到 /Applications
+#   bash scripts/install_mac.sh --install    # 同默认行为，安装到 /Applications
+#   bash scripts/install_mac.sh --universal  # 兼容旧参数（当前仅提供 arm64 预编译包）
+#   bash scripts/install_mac.sh -h           # 查看帮助
 set -euo pipefail
 
-REPO_HTTPS="https://github.com/xiaofei0367/cat-on-duty.git"
-REPO_SSH="git@github.com:xiaofei0367/cat-on-duty.git"
-SRC_DIR="${CAT_ON_DUTY_SRC:-$HOME/Library/Caches/CatOnDuty/src}"
+DOWNLOAD_URL="https://github.com/xiaofei0367/cat-on-duty/releases/download/v5.3.1/CatOnDuty-v5.3.1-macos-arm64.zip"
+APP_NAME="Cat on Duty.app"
+TARGET_APP="/Applications/$APP_NAME"
 
-INSTALL_TO_APPS=0
+INSTALL_TO_APPS=1
 BUILD_ARGS=()
 
 for arg in "$@"; do
   case "$arg" in
     --install)   INSTALL_TO_APPS=1 ;;
     --universal) BUILD_ARGS+=("--universal") ;;
-    -h|--help)   sed -n '2,8p' "$0"; exit 0 ;;
+    -h|--help)   sed -n '2,7p' "$0"; exit 0 ;;
     *) echo "未知参数：$arg" >&2; exit 1 ;;
   esac
 done
@@ -31,78 +31,85 @@ die(){  printf '\033[31m✘ %s\033[0m\n' "$*" >&2; exit 1; }
 # ---------- 1. 环境检查 ----------
 [[ "$(uname -s)" == "Darwin" ]] || die "本脚本只能在 macOS 上运行。Windows 请用 install.py。"
 
-if ! xcode-select -p >/dev/null 2>&1; then
-  die "缺 Xcode Command Line Tools。先运行：xcode-select --install  （装完重开终端再跑本脚本）"
+ARCH="$(uname -m)"
+if [[ "$ARCH" != "arm64" ]]; then
+  die "当前架构为 $ARCH：macOS 预编译包仅支持 Apple Silicon（M 系列，arm64）机型，Intel Mac 暂不支持。"
 fi
-command -v swiftc >/dev/null 2>&1 || die "找不到 swiftc。请确认 xcode-select --install 已装完。"
-command -v npm    >/dev/null 2>&1 || die "找不到 npm。请先安装 Node.js 18+（https://nodejs.org 或 brew install node）。"
-command -v git    >/dev/null 2>&1 || die "找不到 git。运行 xcode-select --install 会一并提供。"
+command -v curl >/dev/null 2>&1 || die "找不到 curl，无法下载预编译包。"
 
-# ---------- 2. 定位源码仓库 ----------
-# 从技能目录往上找 macos/build_mac.sh；市场安装的技能包里没有源码，退化为克隆仓库
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT=""
-_d="$SCRIPT_DIR"
-for _ in 1 2 3 4 5; do
-  _d="$(cd "$_d/.." && pwd)"
-  if [[ -f "$_d/macos/build_mac.sh" ]]; then
-    REPO_ROOT="$_d"
-    break
-  fi
-done
-
-if [[ -z "$REPO_ROOT" ]]; then
-  info "技能目录内不含源码，准备获取仓库副本 → $SRC_DIR"
-  mkdir -p "$(dirname "$SRC_DIR")"
-  if [[ -d "$SRC_DIR/.git" ]]; then
-    info "更新已有副本 ..."
-    git -C "$SRC_DIR" fetch --depth 1 origin main
-    git -C "$SRC_DIR" reset --hard FETCH_HEAD
-  else
-    git clone --depth 1 "$REPO_HTTPS" "$SRC_DIR" \
-      || git clone --depth 1 "$REPO_SSH" "$SRC_DIR" \
-      || die "克隆仓库失败，请检查网络或手动 git clone $REPO_HTTPS"
-  fi
-  REPO_ROOT="$SRC_DIR"
-fi
-ok "源码目录：$REPO_ROOT"
-
-# ---------- 3. 构建前端 ----------
-cd "$REPO_ROOT"
-if [[ ! -d node_modules ]]; then
-  info "安装前端依赖（首次约 1-2 分钟）..."
-  npm install
-fi
-info "构建渲染内核 dist/ ..."
-npm run build
-
-# ---------- 4. 编译 .app ----------
-info "编译 macOS 外壳 ..."
-# 注意：macOS 自带的是 bash 3.2，空数组用 "${arr[@]:-}" 会展开成一个空参数，
-# 被 build_mac.sh 当成未知选项直接退出。必须显式判空。
 if [[ ${#BUILD_ARGS[@]} -gt 0 ]]; then
-  bash macos/build_mac.sh "${BUILD_ARGS[@]}"
-else
-  bash macos/build_mac.sh
+  warn "已忽略 --universal 参数：当前仅提供 Apple Silicon（arm64）预编译包。"
 fi
 
-APP="$REPO_ROOT/macos/build/Cat on Duty.app"
-[[ -d "$APP" ]] || die "编译结束但没找到 $APP"
+# ---------- 2. 下载预编译包 ----------
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cat-on-duty.XXXXXX")"
+trap 'rm -rf "$TMP_DIR"' EXIT
 
-# ---------- 5. 安装 / 打开 ----------
-if [[ "$INSTALL_TO_APPS" -eq 1 ]]; then
-  info "安装到 /Applications ..."
-  osascript -e 'tell application "System Events" to quit' >/dev/null 2>&1 || true
-  pkill -x CatOnDuty 2>/dev/null || true
-  rm -rf "/Applications/Cat on Duty.app"
-  cp -R "$APP" /Applications/
-  ok "已安装：/Applications/Cat on Duty.app"
-  open "/Applications/Cat on Duty.app"
+ZIP_FILE="$TMP_DIR/CatOnDuty-v5.3.1-macos-arm64.zip"
+EXTRACT_DIR="$TMP_DIR/extracted"
+mkdir -p "$EXTRACT_DIR"
+
+info "下载 macOS 预编译包（arm64）..."
+info "下载地址：$DOWNLOAD_URL"
+curl -fL -o "$ZIP_FILE" "$DOWNLOAD_URL" \
+  || die "下载预编译包失败，请检查网络或访问 $DOWNLOAD_URL 手动下载。"
+ok "下载完成：$ZIP_FILE"
+
+# ---------- 3. 解压预编译包 ----------
+info "解压预编译包 ..."
+if command -v ditto >/dev/null 2>&1 && ditto -x -k "$ZIP_FILE" "$EXTRACT_DIR"; then
+  ok "已使用 ditto 解压完成"
 else
-  open "$APP"
-  echo
-  ok "已启动。想把小猫长期留在 /Applications，跑：bash $0 --install"
+  warn "ditto 解压失败或不可用，回退到 unzip ..."
+  command -v unzip >/dev/null 2>&1 || die "ditto 失败且找不到 unzip，无法解压 $ZIP_FILE"
+  unzip -qo "$ZIP_FILE" -d "$EXTRACT_DIR" \
+    || die "unzip 解压失败：$ZIP_FILE"
+  ok "已使用 unzip 解压完成"
 fi
+
+APP=""
+while IFS= read -r _cand; do
+  if [[ -z "$APP" && -n "$_cand" && -d "$_cand" ]]; then
+    APP="$_cand"
+  fi
+done < <(find "$EXTRACT_DIR" -maxdepth 3 -name "*.app" -type d)
+
+[[ -n "$APP" && -d "$APP" ]] || die "解压结束但没找到 .app 目录（解压路径：$EXTRACT_DIR）"
+ok "已解出应用包：$APP"
+info "实际解出的目录结构："
+find "$EXTRACT_DIR" -maxdepth 3 | sed "s|^$EXTRACT_DIR|.|"
+
+# ---------- 4. 退出旧进程并移走旧版 ----------
+info "退出旧进程 ..."
+osascript -e 'tell application "Cat on Duty" to quit' >/dev/null 2>&1 || true
+pkill -x CatOnDuty 2>/dev/null || true
+sleep 1
+
+if [[ -e "$TARGET_APP" ]]; then
+  BACKUP_NAME="${APP_NAME}.bak.$(date +%Y%m%d-%H%M%S)"
+  if [[ -d "$HOME/.Trash" ]] && mv "$TARGET_APP" "$HOME/.Trash/$BACKUP_NAME" 2>/dev/null; then
+    ok "已将旧版移到废纸篓：$HOME/.Trash/$BACKUP_NAME"
+  else
+    BACKUP_DIR="$HOME/Library/Caches/CatOnDuty/backup"
+    mkdir -p "$BACKUP_DIR"
+    mv "$TARGET_APP" "$BACKUP_DIR/$BACKUP_NAME" \
+      || die "无法移走旧版 $TARGET_APP，请检查 /Applications 写入权限。"
+    ok "已将旧版移至备份目录：$BACKUP_DIR/$BACKUP_NAME"
+  fi
+fi
+
+# ---------- 5. 安装到 /Applications / 清除隔离属性 / 启动 ----------
+info "安装到 /Applications ..."
+cp -R "$APP" "$TARGET_APP" || die "复制到 $TARGET_APP 失败，请检查 /Applications 写入权限。"
+ok "已安装：$TARGET_APP"
+
+info "移除隔离属性（com.apple.quarantine）..."
+xattr -dr com.apple.quarantine "$TARGET_APP" 2>/dev/null \
+  || warn "清除隔离属性返回非零（若本机未打 quarantine 标记可忽略）"
+
+info "启动 Cat on Duty ..."
+open "$TARGET_APP"
+ok "已启动：$TARGET_APP"
 
 echo
 echo "接下来：小猫应该出现在屏幕右上角菜单栏。"

@@ -14,9 +14,9 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <!-- exe 文件图标：任务栏固定项、桌面快捷方式、资源管理器都用它 -->
     <ApplicationIcon>Assets\cat-on-duty.ico</ApplicationIcon>
-    <Version>5.3.1</Version>
-    <AssemblyVersion>5.3.1.0</AssemblyVersion>
-    <FileVersion>5.3.1.0</FileVersion>
+    <Version>5.3.5</Version>
+    <AssemblyVersion>5.3.5.0</AssemblyVersion>
+    <FileVersion>5.3.5.0</FileVersion>
   </PropertyGroup>
 
 

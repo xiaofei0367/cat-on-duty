@@ -1,5 +1,16 @@
 # 更新日志 (Changelog)
 
+## v5.3.5 — 修复 WorkBuddy 5.12.3 改名导致的进程检测失效 & 版本号对齐
+
+- 修复 WorkBuddy 5.12.3 改名为 `WorkBuddy-app.exe` 导致的进程检测失效（猫永久趴睡）
+- 进程检测改为按安装路径 `\Program Files\WorkBuddy\` 判定，不再依赖进程名
+- 排除 `workbuddy-cu` / `workbuddy-cua` 插件子进程与 `WorkBuddyUpdateService`
+- 新增进程计数变化日志，便于排障
+- 修复 `UpdateChecker` 版本号硬编码导致「检查更新」判断错乱
+- 前端版本号与外壳对齐到 `5.3.5`
+
+---
+
 ## v5.3.1 — 体型形态「手动档 / 自动养成」双模式 & 三端自定义取名
 
 - **新增体型形态「手动档」与「自动养成」双模式**：

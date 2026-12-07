@@ -1,4 +1,5 @@
 using System.Net.Http;
+using System.Reflection;
 using System.Text.Json;
 
 namespace CatOnDuty.Win;
@@ -22,7 +23,7 @@ public sealed record UpdateCheckResult(
 /// </summary>
 public static class UpdateChecker
 {
-    public const string CurrentVersion = "5.3.1";
+    public static string CurrentVersion { get; } = ReadAssemblyVersion();
     public const string RepoUrl = "https://github.com/xiaofei0367/cat-on-duty";
     public const string WorkBuddyUpdatePrompt =
         "帮我把电脑上的 Cat on Duty 从 https://github.com/xiaofei0367/cat-on-duty 拉取最新代码更新到最新版本，并重新编译启动。";
@@ -34,13 +35,27 @@ public static class UpdateChecker
 
     private static readonly HttpClient Http = CreateHttpClient();
 
+    private static string ReadAssemblyVersion()
+    {
+        var v = Assembly.GetExecutingAssembly().GetName().Version;
+        if (v is null)
+        {
+            return "0.0.0";
+        }
+
+        var major = v.Major >= 0 ? v.Major : 0;
+        var minor = v.Minor >= 0 ? v.Minor : 0;
+        var build = v.Build >= 0 ? v.Build : 0;
+        return $"{major}.{minor}.{build}";
+    }
+
     private static HttpClient CreateHttpClient()
     {
         var client = new HttpClient
         {
             Timeout = TimeSpan.FromSeconds(6)
         };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("CatOnDuty-Win/5.3.1");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd($"CatOnDuty-Win/{CurrentVersion}");
         client.DefaultRequestHeaders.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue
         {
             NoCache = true

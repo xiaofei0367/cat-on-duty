@@ -31,12 +31,13 @@ RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 # --- 发布包获取 ---
 REPO = "xiaofei0367/cat-on-duty"
 BRANCH = "main"
-PAYLOAD_NAME = "CatOnDuty-v5.2.2-win-x64.zip"
+PAYLOAD_NAME = "CatOnDuty-v5.3.5-win-x64.zip"
 PAYLOAD_REL = "windows/release/" + PAYLOAD_NAME
 MIN_PAYLOAD_BYTES = 1_000_000
 
-# 技能包内置副本优先，其次 CDN，最后 GitHub 原始地址（国内 jsDelivr 通常更快）
+# 技能包内置副本优先，其次 GitHub Release 直链，再兜底 jsDelivr CDN 与 GitHub 原始地址
 SOURCES = (
+    "https://github.com/xiaofei0367/cat-on-duty/releases/download/v5.3.5/CatOnDuty-v5.3.5-win-x64.zip",
     "https://cdn.jsdelivr.net/gh/{repo}@{branch}/{rel}",
     "https://raw.githubusercontent.com/{repo}/{branch}/{rel}",
 )
@@ -69,7 +70,7 @@ def desktop_dir() -> Path:
 
 
 def bundled_payload() -> Path | None:
-    """技能包内置的安装包（payload/ 目录，随技能一起分发）。"""
+    """技能包内置的安装包（内置负载目录，随技能一起分发）。"""
     skill_root = Path(__file__).resolve().parent.parent
     for cand in (
         skill_root / "payload" / PAYLOAD_NAME,

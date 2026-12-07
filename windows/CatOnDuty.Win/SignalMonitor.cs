@@ -328,32 +328,33 @@ public sealed class SignalMonitor
         return JsonSerializer.Serialize(result, IndentedJsonOptions);
     }
 
+    private static int _lastProcessCount = -1;
+
     private static int CountWorkBuddyProcesses()
     {
         Process[]? processes = null;
+        int count = 0;
         try
         {
-            processes = Process.GetProcessesByName("WorkBuddy");
-            int count = 0;
+            processes = Process.GetProcesses();
             foreach (var p in processes)
             {
                 try
                 {
-                    if (string.Equals(p.ProcessName, "WorkBuddy", StringComparison.OrdinalIgnoreCase))
+                    if (IsWorkBuddyMainProcess(p))
                     {
                         count++;
                     }
                 }
                 catch
                 {
-                    // Process exited during enumeration.
+                    // Process exited or became inaccessible during enumeration.
                 }
             }
-            return count;
         }
         catch
         {
-            return 0;
+            count = 0;
         }
         finally
         {
@@ -365,6 +366,71 @@ public sealed class SignalMonitor
                 }
             }
         }
+
+        int previousCount = Interlocked.Exchange(ref _lastProcessCount, count);
+        if (previousCount != count)
+        {
+            CrashLogger.LogRuntime($"SignalMonitor.ProcessCount changed: {previousCount} -> {count}");
+        }
+
+        return count;
+    }
+
+    private static bool IsWorkBuddyMainProcess(Process process)
+    {
+        string processName = process.ProcessName;
+        if (string.IsNullOrWhiteSpace(processName))
+        {
+            return false;
+        }
+
+        string? executablePath = null;
+        try
+        {
+            executablePath = process.MainModule?.FileName;
+        }
+        catch
+        {
+            // MainModule.FileName may throw (Access Denied / 32-64 bit mismatch / exited).
+        }
+
+        // Exclude helper plugins and update service (path check takes precedence).
+        if (!string.IsNullOrEmpty(executablePath))
+        {
+            if (executablePath.Contains(@"\.workbuddy\plugins\", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            string fileName = Path.GetFileName(executablePath);
+            if (fileName.Contains("UpdateService", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        if (processName.Contains("UpdateService", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(processName, "workbuddy-cu", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(processName, "workbuddy-cua", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        // A1: Legacy exact process name ("WorkBuddy", case-insensitive).
+        if (string.Equals(processName, "WorkBuddy", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        // A2: Executable located under "\Program Files\WorkBuddy\" (e.g. WorkBuddy-app.exe).
+        if (!string.IsNullOrEmpty(executablePath))
+        {
+            return executablePath.Contains(@"\Program Files\WorkBuddy\", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // C fallback: When executable path is unavailable, match ProcessName starting with "WorkBuddy" without "-cu".
+        return processName.StartsWith("WorkBuddy", StringComparison.OrdinalIgnoreCase)
+            && !processName.Contains("-cu", StringComparison.OrdinalIgnoreCase);
     }
 
     private static List<FileInfo> DiscoverAllJsonlFiles(string rootDir)

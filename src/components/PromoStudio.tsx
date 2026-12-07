@@ -218,7 +218,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
     };
   }, [recordedUrl, gifUrl]);
 
-  // Render crisp @4x v5.3.1 social media posters whenever theme / toy / breed / stage / petName changes
+  // Render crisp @4x v5.3.5 social media posters whenever theme / toy / breed / stage / petName changes
   useEffect(() => {
     let cancelled = false;
     loadV6AtlasBank().then((v6Bank) => {
@@ -491,7 +491,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
 
   return (
     <div className="space-y-8">
-      {/* 1. Dual-Platform v5.3.1 @4x GIF & Video Studio */}
+      {/* 1. Dual-Platform v5.3.5 @4x GIF & Video Studio */}
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-2.5">
@@ -532,7 +532,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
               ))}
             </div>
 
-            {/* Stage selector (v5.3.1 3 stages: Lv.1 / Lv.2 / Lv.3) */}
+            {/* Stage selector (v5.3.5 3 stages: Lv.1 / Lv.2 / Lv.3) */}
             <div className="inline-flex items-center rounded-lg border border-zinc-700/80 bg-zinc-950 p-0.5 text-xs">
               {PET_STAGES.map((st) => (
                 <button
@@ -805,7 +805,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
         </div>
       </section>
 
-      {/* 2. Live-Rendered v5.3.1 Real-Sprite Social Media Posters */}
+      {/* 2. Live-Rendered v5.3.5 Real-Sprite Social Media Posters */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
@@ -886,7 +886,7 @@ export const PromoStudio: React.FC<PromoStudioProps> = ({
         </div>
       </section>
 
-      {/* 3. Multi-Platform v5.3.1 Copywriting Templates */}
+      {/* 3. Multi-Platform v5.3.5 Copywriting Templates */}
       <section className="space-y-4">
         <div className="flex items-center gap-2.5">
           <Megaphone className="h-4 w-4 text-amber-400" />

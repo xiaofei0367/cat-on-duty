@@ -1,4 +1,4 @@
-export const APP_VERSION = '5.3.1';
+export const APP_VERSION = '5.3.5';
 
 export type ToyType =
   | 'yarn'

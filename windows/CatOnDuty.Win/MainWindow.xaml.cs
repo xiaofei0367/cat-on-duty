@@ -631,7 +631,7 @@ public partial class MainWindow : Window
         var menu = new ContextMenu();
 
         // 状态抬头（只读）
-        _petStatusItem = new MenuItem { Header = "Cat on Duty v5.3.1 · 加载中…", IsEnabled = false };
+        _petStatusItem = new MenuItem { Header = $"Cat on Duty v{UpdateChecker.CurrentVersion} · 加载中…", IsEnabled = false };
         menu.Items.Add(_petStatusItem);
 
         _petTokenItem = new MenuItem { Header = _petStore.Summary.FormatTokenLine(), IsEnabled = false };
@@ -657,7 +657,7 @@ public partial class MainWindow : Window
         _renamePetItem.Click += (_, _) => ShowRenamePetDialog();
         menu.Items.Add(_renamePetItem);
 
-        // 体型形态（v5.3.1 自动养成 + 手动切形态）
+        // 体型形态（自动养成 + 手动切形态）
         var stageMenu = new MenuItem { Header = "体型形态" };
         _stageAutoItem = new MenuItem { Header = "自动养成（按今日 Token 长胖）", IsCheckable = true };
         _stageAutoItem.Click += (_, _) => SendPetAction("setStageMode", "auto");

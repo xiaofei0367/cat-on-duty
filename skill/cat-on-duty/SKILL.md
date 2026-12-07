@@ -2,10 +2,10 @@
 name: cat-on-duty
 display_name: 桌宠小猫挂件
 display_name_en: Cat on Duty
-description: Cat on Duty —— 搭配 WorkBuddy 使用的安装、启停与排障。WorkBuddy 干活的时候，一只常驻屏幕或菜单栏的小猫陪你发呆，替你盯住它的状态：追毛线球＝正在干活，伸懒腰＝这轮刚完成，趴睡＝没在跑。基于本机会话日志判定，不靠 CPU 占用率，全程不联网、不上传。Windows 11/10 为透明置顶悬浮窗，macOS 上直接住在顶部菜单栏。当用户提到 工作灯、WorkBuddy 工作灯、cat on duty、桌宠、桌宠小猫、小猫挂件、桌面挂件、桌面小猫、菜单栏小猫、托盘小猫、装个挂件、挂件不显示猫、猫不动了、猫一直在睡、猫卡住、托盘没有图标、菜单栏没有猫、开机自启、卸载小猫 时触发。
-description_zh: Cat on Duty —— 搭配 WorkBuddy 使用的安装、启停与排障。WorkBuddy 干活的时候，一只常驻屏幕或菜单栏的小猫陪你发呆，替你盯住它的状态：追毛线球＝正在干活，伸懒腰＝这轮刚完成，趴睡＝没在跑。基于本机会话日志判定，不靠 CPU 占用率，全程不联网、不上传。Windows 11/10 为透明置顶悬浮窗，macOS 上直接住在顶部菜单栏。
+description: Cat on Duty —— 搭配 WorkBuddy 使用的安装、启停与排障。WorkBuddy 干活的时候，一只常驻屏幕或菜单栏的小猫陪你发呆，替你盯住它的状态：追毛线球＝正在干活，伸懒腰＝这轮刚完成，趴睡＝没在跑。基于本机会话日志判定，不靠 CPU 占用率，全程不联网、不上传。Windows 11/10 为透明置顶悬浮窗，macOS 上直接住在顶部菜单栏。v5.3 新增每日 Token 喂养三段形态（小奶猫 / 成年猫 / 大猫球）、支持自定义给猫取名、手动档与自动养成双模式。macOS 预编译包仅支持 Apple Silicon（M 系列）机型，Intel Mac 暂不支持。当用户提到 工作灯、WorkBuddy 工作灯、cat on duty、桌宠、桌宠小猫、小猫挂件、桌面挂件、桌面小猫、菜单栏小猫、托盘小猫、装个挂件、挂件不显示猫、猫不动了、猫一直在睡、猫卡住、托盘没有图标、菜单栏没有猫、开机自启、卸载小猫 时触发。
+description_zh: Cat on Duty —— 搭配 WorkBuddy 使用的安装、启停与排障。WorkBuddy 干活的时候，一只常驻屏幕或菜单栏的小猫陪你发呆，替你盯住它的状态：追毛线球＝正在干活，伸懒腰＝这轮刚完成，趴睡＝没在跑。基于本机会话日志判定，不靠 CPU 占用率，全程不联网、不上传。Windows 11/10 为透明置顶悬浮窗，macOS 上直接住在顶部菜单栏。v5.3 新增每日 Token 喂养三段形态（小奶猫 / 成年猫 / 大猫球）、支持自定义给猫取名、手动档与自动养成双模式。macOS 预编译包仅支持 Apple Silicon（M 系列）机型，Intel Mac 暂不支持。
 description_en: Cat on Duty is a desktop-pet cat widget for WorkBuddy — it installs, starts, stops and troubleshoots itself. While WorkBuddy works, a cat sits on your screen or in the menu bar and keeps an eye on things — chasing a ball of yarn means working, stretching means this round just finished, sleeping means nothing is running. State is derived from local session logs, never from CPU usage; no network, no upload. On Windows 11/10 it is a borderless always-on-top floating widget; on macOS it lives in the menu bar. Use when the user mentions a status lamp, desktop pet, cat widget, menu bar cat, widget not showing, cat frozen, cat always sleeping, tray icon missing, autostart, or uninstalling the widget.
-version: 5.2.2
+version: 5.3.5
 author: xiaofei0367
 keywords: [桌宠, 桌宠小猫, 小猫挂件, 桌面挂件, 桌面小猫, 菜单栏小猫, 工作灯, 状态灯, AI 干活状态, cat on duty, 摸鱼, 托盘图标]
 agent_created: true
@@ -31,10 +31,10 @@ agent_created: true
 | 平台 | 形态 | 安装方式 |
 |---|---|---|
 | Windows 11/10 | 无边框透明置顶悬浮窗，可拖拽、右键菜单、托盘入口 | 下载预编译 zip，一条命令装好 |
-| macOS 12+ | 直接住在顶部菜单栏（`NSStatusItem` 内嵌透明 `WKWebView`），无 Dock 图标，随菜单栏明暗自动切换白猫／黑猫 | 本地从源码一键编译 `.app` |
+| macOS 12+（仅 Apple Silicon / M 系列） | 直接住在顶部菜单栏（`NSStatusItem` 内嵌透明 `WKWebView`），无 Dock 图标，随菜单栏明暗自动切换白猫／黑猫 | 脚本自动下载预编译 zip，安装到 /Applications 并启动 |
 
-- **两端共用同一份渲染内核**（`dist/` 里的 React + Canvas + 五态状态机）。改外观、改动画、改精灵图，都只改 `src/` 后重新 `npm run build`，**不要动 C# 或 Swift 外壳**。
-- **依赖**：Windows 需 .NET 8 Desktop Runtime + WebView2 Runtime（Win11 自带 WebView2，Win10 需确认）；macOS 需 Xcode Command Line Tools。两者都不需要 SDK 才能运行。
+- **两端共用同一份渲染内核**（前端由仓库源码构建产出 React + Canvas + 五态状态机静态资源）。改外观、改动画、改精灵图，都只需修改前端源码并重新构建前端，**不要动 C# 或 Swift 外壳**。
+- **依赖**：Windows 需 .NET 8 Desktop Runtime + WebView2 Runtime（Win11 自带 WebView2，Win10 需确认）；macOS 仅支持 Apple Silicon（arm64 / M 系列），无需 Node.js 与 Xcode（Intel Mac 暂不支持）。两者都不需要 SDK 才能运行。
 - **不联网、不上传、无账号、无设置窗口、无语音**。全部判定只依赖本机进程与本机会话日志。
 
 ## 判断原理（排障前必读，写错必误报）
@@ -83,31 +83,31 @@ python scripts/install.py --skip-preflight        # 确认依赖已装但检测�
 
 安装前会硬检查 **.NET 8 Desktop Runtime** 和 **WebView2 Runtime**——本程序是 framework-dependent 发布，不自带运行时，缺任一双击就是闪退或白屏。缺了会直接报错并给出下载地址，**不会静默装一半**。
 
-安装位置固定 `%LOCALAPPDATA%\CatOnDuty\`，做四件事：铺文件 → 校验 exe 与 `dist/` → 建桌面入口 → 跑 `--selftest` 确认信号链路通。
+安装位置固定 `%LOCALAPPDATA%\CatOnDuty\`，做四件事：铺文件 → 校验 exe 与前端静态资源目录 → 建桌面入口 → 跑 `--selftest` 确认信号链路通。
 
 ### macOS 安装
 
-macOS 端不提供预编译 `.app`（未签名二进制会被 Gatekeeper 拦截），由脚本引导本地编译：
+macOS 端提供 Apple Silicon（M 系列，arm64）预编译包，由安装脚本自动下载并安装：
 
 ```bash
 bash scripts/install_mac.sh
 ```
 
-脚本会依次：检查 Xcode Command Line Tools → 克隆／更新仓库 → `npm install && npm run build` → `bash macos/build_mac.sh` → `open` 出 `Cat on Duty.app` → 提示是否需要挪进 `/Applications`。
+脚本会依次执行：检查系统为 macOS 且架构为 `arm64`（Intel Mac 暂不支持，会明确报错退出）与 `curl` 可用 → 自动下载预编译包（Apple Silicon 专用）到临时目录 → 使用 `ditto` 解压（失败时回退到 `unzip`）→ 退出旧进程并将旧版备份移至废纸篓（或缓存备份目录）→ 复制安装到 /Applications → 调用 `xattr -dr com.apple.quarantine` 去除隔离属性 → `open` 自动启动。
 
-**前置条件（缺一个脚本就停，不会装一半）**：macOS 12+、Xcode Command Line Tools、Node.js 18+、git、能连 GitHub。首次编译约 3–5 分钟，主要花在 `npm install` 上。
+可选参数：
+
+```bash
+bash scripts/install_mac.sh --install    # 同默认行为，安装到 /Applications
+bash scripts/install_mac.sh --universal  # 兼容旧参数（仅提示忽略，仍安装 arm64 预编译包）
+bash scripts/install_mac.sh -h           # 查看帮助
+```
+
+**前置条件（不满足即明确报错退出，不会装一半）**：macOS 12+、Apple Silicon（M 系列，arm64 架构）、系统自带 `curl` 且可访问 GitHub Releases、具备 /Applications 写入权限。**无需 Node.js，无需 Xcode（含 Command Line Tools），无需 git**；Intel Mac 不支持，运行脚本会直接报错退出。
 
 **macOS 版目前没有开机自启**（Windows 有）。菜单里只有：状态、追逐玩具、小猫配色、休眠时长、退出。
 
-**在 macOS 上排查问题不要用 `scripts/diagnose.py`**——它只支持 Windows，在 Mac 上会直接报「本脚本只支持 Windows」并退出。macOS 侧按这个顺序查：`pgrep -lf CatOnDuty` 看进程 → `xattr -l` 看有没有被隔离 → `ls ~/.workbuddy/projects/*/*.jsonl` 看会话日志在不在 → 都没有就重跑 `install_mac.sh` 看编译输出。
-
-也可以手动三步：
-
-```bash
-npm install && npm run build
-bash macos/build_mac.sh
-open "macos/build/Cat on Duty.app"
-```
+**在 macOS 上排查问题不要用 `scripts/diagnose.py`**——它只支持 Windows，在 Mac 上会直接报「本脚本只支持 Windows」并退出。macOS 侧按这个顺序查：`pgrep -lf CatOnDuty` 看进程 → `xattr -l` 看有没有被隔离 → `ls ~/.workbuddy/projects/*/*.jsonl` 看会话日志在不在 → 都没有就重跑 `bash scripts/install_mac.sh` 看安装输出。
 
 ### 诊断
 
@@ -130,7 +130,7 @@ macOS 卸载：`rm -rf "/Applications/Cat on Duty.app"`，配置在 `~/Library/A
 ## 已知坑（按踩坑频率排序）
 
 1. **窗口「存在但看不见」**：`AllowsTransparency=True` 会给窗口加 `WS_EX_LAYERED`，而 WebView2 是 `HwndHost` 子窗口，DWM 不会把子窗口画进 layered 顶层窗。表现为 `GetWindowRect` 有值、`IsWindowVisible=True`、屏幕上什么都没有。修法是 `WindowChrome` + `DwmExtendFrameIntoClientArea`，`AllowsTransparency=False`。**不要试图用「把窗口调不透明」绕过，那是另一个 bug。**
-2. **单文件发布必崩**：`-p:PublishSingleFile=true` 与 WebView2 的 native loader 不兼容。必须普通目录发布，产物要有 `WebView2Loader.dll` 与 `runtimes/win-x64/native/`。
+2. **单文件发布必崩**：`-p:PublishSingleFile=true` 与 WebView2 的 native loader 不兼容。必须普通目录发布，产物要有 `WebView2Loader.dll` 与对应架构的原生依赖目录。
 3. **参数名不一致**：URL 查询参数叫 `sleepAfter`，config 下发叫 `sleepAfterSec`。写错静默失效，不报错。macOS 与 Windows 两端都遵守这条。
 4. **`ready` 消息会重发**：前端每次 config 变更都重发 `ready`。外壳若「收到 ready 就回推 config」会死循环，必须幂等。
 5. **桌面图标换不掉**：资源管理器缓存的是「快捷方式路径 + 时间戳 → 图标」的映射，与被引用 `.ico` 的内容无关。原地覆盖 `.ico` 无效，必须**换图标文件名**或重建快捷方式，再 `ie4uinit.exe -show`。
